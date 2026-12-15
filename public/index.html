@@ -21,7 +21,7 @@ button:disabled{opacity:.4;cursor:default}
 button.icon{display:inline-flex;align-items:center;justify-content:center}
 button.icon svg{display:block}
 #playBtn svg,#undoBtn svg,#redoBtn svg{width:18px;height:18px}
-select,textarea,input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+select,textarea,input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 textarea{width:100%;resize:vertical}
 input[type=range]{width:100%;accent-color:var(--accent-hi)}
 :focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
@@ -85,6 +85,11 @@ footer{border-top:1px solid var(--line);padding:10px 16px}
 #pasteBox summary{cursor:pointer;color:var(--muted);font-size:12px}
 #pasteBox{display:flex;flex-direction:column;gap:6px}
 #pasteBox[open] summary{margin-bottom:2px}
+#fixBox{display:flex;flex-direction:column;gap:6px}
+#fixBox[hidden]{display:none}
+#fixBox summary{cursor:pointer;color:var(--muted);font-size:12px}
+#fixBox[open] summary{margin-bottom:2px}
+#fixBox p{margin:0;font-size:12px}
 #head{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--accent-hi);pointer-events:none}
 #notice{color:var(--warn);font-size:13px}
 #segNote{text-align:center;color:var(--muted);font-size:13px;min-height:1.4em}
@@ -158,6 +163,12 @@ progress{width:100%;accent-color:var(--accent-hi)}
       <summary>Coller un texte à répartir</summary>
       <textarea id="pasteText" rows="4" aria-label="Texte à répartir en sous-titres" placeholder="Collez votre texte : il est découpé en sous-titres et réparti sur toute la vidéo."></textarea>
       <button id="pasteBtn">Répartir sur la vidéo</button>
+    </details>
+    <details id="fixBox" hidden>
+      <summary>Corriger avec Claude</summary>
+      <p class="muted">Claude relit le texte des sous-titres et corrige les fautes d'écoute : noms propres, accords, ponctuation. Seul le texte part, ni la vidéo ni le son, et les temps ne changent pas. Une autorisation vous est demandée la première fois.</p>
+      <input id="fixVocab" type="text" maxlength="400" aria-label="Noms à respecter" placeholder="Noms à respecter : Chez Marie, Conflans, tarte aux fraises…">
+      <button id="fixBtn" disabled>Corriger les sous-titres</button>
     </details>
     <div id="captionLook" class="row"></div>
     <div id="captionList" class="side" style="padding:0;overflow:visible"></div>

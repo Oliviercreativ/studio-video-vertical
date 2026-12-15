@@ -4,6 +4,7 @@
  */
 
 import { captionsFromText, captionsFromWords } from './captions'
+import { fixPrompt, MAX_LINE_CHARS, MAX_LINES, readFixes } from './captionFix'
 import {
   clipAt,
   clipDuration,
@@ -30,9 +31,19 @@ import { createRenderer, loadMontageFonts, loadSegmenter, type Segmenter } from 
 interface Downloads {
   save(options: { filename: string; data: Blob }): Promise<void>
 }
+/** Capacité `sample` des artefacts : demande à Claude. Texte seulement, rien d'autre ne part de la page. */
+interface Sample {
+  (
+    input: string,
+    options?: { signal?: AbortSignal; modelTier?: 'quick' | 'default' | 'complex' },
+  ): Promise<{ text: string; truncated?: boolean }>
+}
 declare global {
   interface Window {
-    claude?: { use(name: string): Promise<Downloads | null> }
+    claude?: {
+      use(name: 'downloads'): Promise<Downloads | null>
+      use(name: 'sample'): Promise<Sample | null>
+    }
   }
 }
 
@@ -59,6 +70,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
 const preview = $<HTMLCanvasElement>('preview')
 const renderer = createRenderer(preview, () => segmenter)
 const downloadsReady = window.claude ? window.claude.use('downloads').catch(() => null) : null
+const sampleReady = window.claude ? window.claude.use('sample').catch(() => null) : null
 
 let nextId = 1
 let lastTick = 0
@@ -744,6 +756,7 @@ function addTitle(): void {
 const byStart = (a: { start: number }, b: { start: number }): number => a.start - b.start
 
 function renderCaptions(): void {
+  $<HTMLButtonElement>('fixBtn').disabled = !state.captions.length
   const look = $('captionLook')
   if (!state.captions.length) look.replaceChildren()
   else {
@@ -869,6 +882,68 @@ function pasteCaptions(): void {
   }
   setCaptions(found)
   captionNote(`${found.length} sous-titres répartis au prorata de leur longueur. Ajustez les temps pour les caler sur la voix.`)
+}
+
+let fixing: AbortController | null = null
+
+/**
+ * « Corriger avec Claude » : seulement dans un artefact (capacité `sample`). Le texte des sous-titres part,
+ * jamais la vidéo ni le son ; les temps ne changent pas. Une réponse inattendue ne modifie rien.
+ */
+async function fixCaptions(): Promise<void> {
+  if (fixing) {
+    fixing.abort()
+    return
+  }
+  const sample = await sampleReady
+  const sent = state.captions.map((c) => ({ id: c.id, text: c.text }))
+  if (!sample || !sent.length) return
+  if (sent.length > MAX_LINES || sent.some((c) => c.text.length > MAX_LINE_CHARS)) {
+    captionNote(`Trop long pour une seule correction : ${MAX_LINES} sous-titres de ${MAX_LINE_CHARS} signes au plus.`)
+    return
+  }
+  const abort = new AbortController()
+  fixing = abort
+  const button = $<HTMLButtonElement>('fixBtn')
+  button.textContent = 'Annuler'
+  captionNote('Claude relit les sous-titres…')
+  try {
+    const answer = await sample(fixPrompt(sent.map((c) => c.text), $<HTMLInputElement>('fixVocab').value), {
+      signal: abort.signal,
+      modelTier: 'default',
+    })
+    if (answer.truncated) throw new Error('La réponse de Claude est coupée : essayez avec moins de sous-titres.')
+    const fixed = readFixes(answer.text, sent.map((c) => c.text))
+    if (!fixed) throw new Error('Claude n’a pas rendu la liste attendue. Rien n’a été modifié.')
+    // Seuls les sous-titres encore présents et inchangés depuis l'envoi sont remplacés (vous avez pu en modifier pendant l'attente).
+    const todo = sent.flatMap((c, i) => {
+      const now = state.captions.find((x) => x.id === c.id)
+      const text = fixed.texts[i] ?? c.text
+      return now && now.text === c.text && text !== c.text ? [{ now, text }] : []
+    })
+    if (!todo.length) {
+      captionNote(fixed.changed ? 'Les sous-titres ont changé pendant l’attente : rien n’a été remplacé.' : 'Claude n’a rien trouvé à corriger.')
+      return
+    }
+    checkpoint()
+    for (const { now, text } of todo) now.text = text
+    renderCaptions()
+    renderFrise()
+    seek(state.t)
+    captionNote(`${todo.length} sous-titre${todo.length > 1 ? 's' : ''} corrigé${todo.length > 1 ? 's' : ''}. Relisez-les ; Ctrl+Z rend les textes d’avant.`)
+  } catch (e) {
+    const err = e as { code?: string; message?: string }
+    if (abort.signal.aborted) captionNote('Correction annulée.')
+    else if (err.code === 'not_granted') captionNote('Autorisation refusée : rien n’a été envoyé à Claude.')
+    else if (err.code === 'rate_limited') captionNote('Limite atteinte : réessayez dans quelques minutes.')
+    else {
+      console.error(e)
+      captionNote(err.message ?? 'La correction a échoué.')
+    }
+  } finally {
+    fixing = null
+    button.textContent = 'Corriger les sous-titres'
+  }
 }
 
 /** Reconnaissance de la parole (Whisper) : seulement si le Studio est construit avec `--sous-titres`. */
@@ -1245,6 +1320,11 @@ $<HTMLInputElement>('safe').onchange = (e) => {
 $('addTitle').onclick = addTitle
 $('addCaption').onclick = addCaption
 $('pasteBtn').onclick = pasteCaptions
+$('fixBtn').onclick = () => void fixCaptions()
+// Le bloc n'apparaît que dans un artefact qui accorde la capacité `sample` (jamais en local).
+void sampleReady?.then((sample) => {
+  if (sample) $('fixBox').hidden = false
+})
 $('genCaptions').hidden = !__SOUS_TITRES__
 if (__SOUS_TITRES__) {
   document.querySelector('.credit p')?.append(' Sous-titres : Whisper (OpenAI), Transformers.js (Hugging Face, Apache 2.0) et ONNX Runtime Web (MIT).')

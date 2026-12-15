@@ -51,6 +51,14 @@ Trois façons d'en créer :
 
 L'écoute tourne dans un Worker (la page reste fluide), 100 % sur l'appareil, en français. Mesuré dans un artefact publié, pour 13,5 secondes de voix : **111 secondes** au premier essai (modèle chargé à froid), **50 secondes** au second (20 s de chargement et de démarrage, 30 s de calcul). Prévoyez donc 20 à 55 secondes avant que le calcul commence, puis 2 à 4 fois la durée du son. Elle se trompe sur les noms propres et les mots rares (« Conflans » devient « conflants ») et peut inventer du texte sur de la musique : **relisez toujours**.
 
+### Corriger avec Claude (dans un artefact)
+
+Une fois les sous-titres créés, le bloc **Corriger avec Claude** relit leur texte et répare les fautes d'écoute : noms propres (« conflants » devient « Conflans »), accords, ponctuation. Un champ permet d'indiquer les noms à respecter (boutique, quartier, produits). Claude ne peut pas écouter le son dans un artefact : il ne corrige que du **texte**, et c'est Whisper qui date les mots.
+
+- Seul le **texte des sous-titres** est envoyé à Claude, jamais la vidéo ni le son, et les temps ne changent pas. C'est la seule étape où du contenu quitte l'appareil : elle est facultative et l'artefact demande une autorisation la première fois.
+- Le bloc n'apparaît que dans un artefact qui accorde la capacité `sample` (jamais en local). Elle doit être déclarée avec `downloads`, **avant** de publier le code qui l'utilise.
+- Une réponse inattendue ne change rien. Une correction qui ressemble à une réécriture (longueur très différente) est ignorée : seuls les textes proches de l'original sont remplacés. L'opération s'annule en une fois (Ctrl+Z).
+
 C'est une option parce qu'elle alourdit beaucoup le Studio : modèle (79 Mo, emballé en JavaScript, soit environ 104 Mo) et moteur ONNX (27 Mo). Sans l'option, le bouton « Générer avec l'écoute » n'apparaît pas et rien de tout cela n'est embarqué.
 
 ## Obtenir le Studio avec un prompt
@@ -66,6 +74,7 @@ Télécharge le dépôt https://github.com/Oliviercreativ/studio-video-vertical 
 Lis le README. Avant de construire, demande-moi si je veux les sous-titres automatiques (le Studio passe d'environ 17 Mo à environ 150 Mo).
 Lance `npm install`, puis `npm run build` (ou `npm run build:sous-titres` si j'ai dit oui).
 Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ». Les gros fichiers se publient en plusieurs envois.
+Une fois publié, déclare les capacités `downloads` et `sample` de l'artefact : le téléchargement du MP4 et « Corriger avec Claude » en dépendent.
 Ne modifie pas le code. Donne-moi le lien quand c'est prêt.
 ```
 
@@ -107,6 +116,7 @@ Le contenu de `dist/` (après `npm run build`) peut être publié tel quel comme
 - Les artefacts ne servent pas les fichiers `.tflite` ni `.onnx` : le modèle de détourage est donc embarqué en base64 dans `src/modelData.ts`, et le modèle Whisper est découpé en modules JavaScript base64 (`dist/whisper-model/`), chargés seulement quand on lance l'écoute. Mesuré dans un artefact : 40 Mo de modèle se chargent en environ 6 secondes et se reconstituent à l'identique.
 - Un fichier fait au plus 32 Mo et un envoi au plus 64 Mo : un build avec sous-titres (environ 150 Mo) se publie en plusieurs envois successifs.
 - Le bouton « Télécharger le MP4 » passe par la capacité `downloads` de l'artefact (`window.claude.use('downloads')`). Hors artefact, c'est un lien de téléchargement classique.
+- La capacité `sample` (`window.claude.use('sample')`) alimente « Corriger avec Claude » : elle ne transporte que du texte. Déclarez `downloads` et `sample` ensemble.
 - La page doit rester autorisée à exécuter du WebAssembly (`'wasm-unsafe-eval'`) : `scripts/serve.py` reproduit une politique de sécurité proche pour tester.
 
 ## Ajouter ou mettre à jour des effets
@@ -124,6 +134,7 @@ Pour un effet livré avec le Studio lui-même (les 40 du tableau « Les 40 effet
 | `src/main.ts` | Interface : plans, titres, effets, ligne de temps, aperçu, export |
 | `src/montage.ts` | Types et calculs de la ligne de temps, dessin des plans, des titres et des sous-titres |
 | `src/captions.ts` | Découpage des mots (ou d'un texte collé) en sous-titres, sans dépendance au navigateur |
+| `src/captionFix.ts` | « Corriger avec Claude » : demande et lecture de la réponse, avec garde-fous, sans dépendance au navigateur |
 | `src/transcribe.ts` | Côté page : lance l'écoute dans un Worker, avec repli dans la page |
 | `src/whisperCore.ts`, `src/whisperWorker.ts` | Whisper « base » (Transformers.js) et son Worker : option `--sous-titres` |
 | `src/montageEffects.ts` | Les 40 effets du Studio, le registre des packs, la boîte à outils `f.kit` |
