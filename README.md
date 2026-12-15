@@ -2,7 +2,7 @@
 
 Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé pour des commerçants qui veulent monter leurs Reels, Shorts et TikTok sans logiciel.
 
-- Importez des vidéos et des photos, coupez-les, remettez-les dans l'ordre.
+- Importez des vidéos et des photos, coupez-les, remettez-les dans l'ordre. Le panneau de droite a trois onglets : **Général** (plan sélectionné, titres), **Effets** et **Sous-titres**, chacun avec un compteur de ce qui est déjà posé.
 - Ajoutez des titres et **66 effets**, choisis dans un carrousel d'aperçus animés : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, widgets en verre, tier list, et des effets pensés pour les commerçants (promo, menu du jour, horaires, avis, carte de fidélité…).
 - Ajoutez des **sous-titres** : écrits à la main, répartis depuis un texte collé, ou (en option) reconnus automatiquement par Whisper dans le navigateur, puis corrigés ligne par ligne.
 - Exportez un **MP4 H.264 en 1080×1920, 30 images/s, avec le son** (3 minutes maximum).
@@ -10,9 +10,28 @@ Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé p
 
 Le projet est publié comme **artefact Claude**, mais ce dépôt contient tout ce qu'il faut pour le reconstruire, le modifier ou l'héberger ailleurs. Il n'y a aucun serveur : c'est une page statique.
 
+## Installer chez vous en un prompt
+
+Il suffit de **Claude desktop** (onglet **Code**). Rien d'autre à installer : ni Node.js, ni ligne de commande. Collez ce prompt :
+
+```text
+Installe mon Studio vidéo vertical en suivant ces instructions : https://raw.githubusercontent.com/Oliviercreativ/studio-video-vertical/main/skills/studio-video-vertical/SKILL.md
+```
+
+Claude vous pose **une seule question** (voulez-vous les sous-titres automatiques ?), télécharge la dernière version depuis les [versions de ce dépôt](https://github.com/Oliviercreativ/studio-video-vertical/releases), vérifie les empreintes, la publie comme **artefact privé** à votre nom et vous donne le lien. Comptez quelques secondes pour la version légère (environ 16 Mo) et quelques minutes avec les sous-titres automatiques (environ 144 Mo). Vos vidéos ne quittent jamais votre appareil.
+
+À la fin, Claude propose de garder deux **skills** pour plus tard :
+
+| Skill | Ce que vous direz | Ce qu'il fait |
+|---|---|---|
+| `studio-video-vertical` | « Mets à jour mon Studio vidéo vertical » | Compare votre Studio à la dernière version et n'envoie que ce qui a changé. Garde vos packs d'effets. Permet aussi d'ajouter ou de retirer les sous-titres automatiques. |
+| `studio-effets` | « Ajoute un effet promo pour ma boutique » | Écrit un effet sur mesure et le publie en quelques secondes (voir [Packs](#les-packs--ajouter-corriger-mettre-à-jour)). |
+
+Sans le skill installé, le même prompt sert aussi à mettre à jour : Claude retrouve votre artefact par son titre.
+
 ## Les 66 effets
 
-Le panneau **Effets** est un **carrousel** : chaque carte montre l'effet sur l'image où se trouve la tête de lecture, il s'anime au survol, et un toucher l'ajoute au plan. Des onglets et une recherche aident à s'y retrouver. Les effets sont répartis en trois lots :
+L'onglet **Effets** est un **carrousel** : chaque carte montre l'effet sur l'image où se trouve la tête de lecture, il s'anime au survol, et un toucher l'ajoute au plan. Des onglets et une recherche aident à s'y retrouver. Les effets sont répartis en trois lots :
 
 | Lot | Effets | Où ça vit |
 |---|---|---|
@@ -39,7 +58,7 @@ Un **pack** est un fichier JavaScript qui déclare des effets ; le Studio le cha
 
 ## Les sous-titres
 
-Section **Sous-titres** du panneau de droite. Un sous-titre est une courte phrase affichée entre deux instants, avec un style commun à tous (position en haut, au milieu ou en bas ; contour, bandeau ou étiquette). Chacun se corrige : texte, début, fin, suppression. Tout est annulable (Ctrl+Z).
+Onglet **Sous-titres** du panneau de droite. Un sous-titre est une courte phrase affichée entre deux instants, avec un style commun à tous (position en haut, au milieu ou en bas ; contour, bandeau ou étiquette). Chacun se corrige : texte, début, fin, suppression. Tout est annulable (Ctrl+Z).
 
 Trois façons d'en créer :
 
@@ -61,13 +80,11 @@ Une fois les sous-titres créés, le bloc **Corriger avec Claude** relit leur te
 
 C'est une option parce qu'elle alourdit beaucoup le Studio : modèle (79 Mo, emballé en JavaScript, soit environ 104 Mo) et moteur ONNX (27 Mo). Sans l'option, le bouton « Générer avec l'écoute » n'apparaît pas et rien de tout cela n'est embarqué.
 
-## Obtenir le Studio avec un prompt
+## Autres façons d'obtenir le Studio
 
-Deux prompts à coller dans l'onglet **Code** de Claude desktop, selon ce que vous voulez.
+### Construire depuis les sources (pour les développeurs)
 
-### Prompt « installe » : le Studio complet, identique pour tout le monde
-
-Claude récupère ce dépôt, le construit et le publie comme artefact. Le code reste celui du dépôt : vous obtenez les 66 effets testés. Claude vous pose d'abord une question : voulez-vous les **sous-titres automatiques** ? Si oui, le Studio est plus lourd (environ 150 Mo) et plus long à publier, mais il écoute votre voix et propose les sous-titres.
+Si vous préférez construire vous-même (Node.js nécessaire), collez ce prompt dans l'onglet **Code** : Claude récupère ce dépôt, le construit et le publie.
 
 ```text
 Télécharge le dépôt https://github.com/Oliviercreativ/studio-video-vertical dans un nouveau dossier.
@@ -77,8 +94,6 @@ Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index
 Une fois publié, déclare les capacités `downloads` et `sample` de l'artefact : le téléchargement du MP4 et « Corriger avec Claude » en dépendent.
 Ne modifie pas le code. Donne-moi le lien quand c'est prêt.
 ```
-
-Il faut Node.js sur l'ordinateur (Claude peut l'installer si vous le lui demandez) et un Claude qui peut lancer des commandes et publier un artefact, donc l'onglet Code de Claude desktop. Le chat claude.ai simple ne suffit pas.
 
 ### Prompt « crée-le » : une version simple, construite sous vos yeux
 
@@ -91,7 +106,18 @@ Tout reste dans le navigateur, sans envoi de fichier.
 Commence simple, montre-moi le résultat, puis on ajoute les effets un par un.
 ```
 
-Pour passer ensuite de cette version simple aux 66 effets, utilisez le prompt « installe ».
+Pour passer ensuite de cette version simple aux 66 effets, utilisez le prompt d'installation du début de cette page.
+
+## Publier une version (pour le mainteneur)
+
+`npm run release` construit les deux variantes et écrit dans `release/` : l'archive légère, l'archive avec sous-titres, l'archive des skills, `plan.py`, deux manifestes (liste des fichiers avec empreintes SHA-256 et envois prévus) et `SHA256SUMS`. Joignez tous ces fichiers à une version GitHub : c'est ce que télécharge le skill d'installation.
+
+```bash
+npm run release
+gh release create v1.1.0 release/* --title "Studio vidéo vertical 1.1.0" --notes "…"
+```
+
+Le numéro de version est celui de `package.json` ; la version la plus récente publiée (`releases/latest`) est celle que les installations téléchargent.
 
 ## Essayer en local
 
@@ -141,12 +167,13 @@ Pour un effet livré avec le Studio lui-même (les 40 du tableau « Les 40 effet
 | `src/effectCarousel.ts` | Carrousel d'aperçus : onglets, recherche, animation au survol |
 | `src/packs.ts` | Chargement des packs d'effets au démarrage (`effects/packs.json`) |
 | `src/packs/` | Packs d'effets compilés par le build : `skill-effets.ts`, `commercants.ts`, et `_exemple.ts` comme modèle (les fichiers dont le nom commence par `_` ne sont pas chargés) |
+| `skills/studio-video-vertical/` | Skill Claude qui installe et met à jour le Studio (`SKILL.md`, et `plan.py` pour vérifier une version et calculer les envois) |
 | `skills/studio-effets/` | Skill Claude qui écrit, teste et publie des packs |
 | `src/montageRender.ts` | Composition d'une image : détourage, caméra, effets, titres |
 | `src/montageExport.ts` | Export MP4 avec Mediabunny (image et son) |
 | `src/modelData.ts` | Modèle de détourage embarqué (base64) |
 | `public/` | Page HTML, polices, licences : copiés tels quels dans `dist/` |
-| `scripts/` | Construction (`build.mjs`), téléchargement et emballage du modèle (`fetch-whisper.mjs`, `pack-whisper.mjs`), serveur de test (`serve.py`) |
+| `scripts/` | Construction (`build.mjs`), publication d'une version (`release.mjs`), téléchargement et emballage du modèle (`fetch-whisper.mjs`, `pack-whisper.mjs`), serveur de test (`serve.py`) |
 | `docs/` | Guide pour ajouter des effets, guide d'installation du skill `effects` |
 
 ## Limites connues

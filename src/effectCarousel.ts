@@ -277,6 +277,7 @@ export function createCarousel(o: CarouselOptions): Carousel {
         card.button.classList.toggle('broken', effectErrors.has(card.id))
       }
       for (const card of visible) enqueue(card)
+      updateArrows()
     },
   }
 }

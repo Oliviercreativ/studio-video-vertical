@@ -61,6 +61,16 @@ footer{border-top:1px solid var(--line);padding:10px 16px}
 #titleTrack,#captionTrack,#effectTrack{position:relative;height:18px;margin-top:4px}
 .bar{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px;font-size:11px;color:#fff;padding:0 4px;overflow:hidden;white-space:nowrap}
 .bar.fxbar{background:var(--fx)}
+/* Onglets du panneau de droite */
+.tabs{position:sticky;top:-12px;z-index:3;display:flex;gap:2px;margin:-12px -16px 4px;padding:12px 16px 0;background:var(--bg);border-bottom:1px solid var(--line)}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;background:none;border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;padding:8px 4px;color:var(--muted);font-weight:600;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent-hi)}
+.tab:focus-visible{outline:2px solid var(--accent-hi);outline-offset:-2px}
+.tab .count{min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center}
+.tab .count:empty{display:none}
+.panel{display:flex;flex-direction:column;gap:8px}
+.panel[hidden]{display:none}
 /* Carrousel des effets */
 .fxtabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
 .fxtab{flex:0 0 auto;white-space:nowrap;border-radius:999px}
@@ -136,9 +146,19 @@ progress{width:100%;accent-color:var(--accent-hi)}
     </div>
   </section>
   <section class="side" id="right">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Réglages du montage">
+      <button class="tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true" data-panel="general">Général</button>
+      <button class="tab" role="tab" id="tab-effets" aria-controls="panel-effets" aria-selected="false" tabindex="-1" data-panel="effets">Effets <span class="count" id="countEffets"></span></button>
+      <button class="tab" role="tab" id="tab-soustitres" aria-controls="panel-soustitres" aria-selected="false" tabindex="-1" data-panel="soustitres">Sous-titres <span class="count" id="countCaptions"></span></button>
+    </div>
+    <div class="panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general">
     <h2>Plan sélectionné</h2>
     <div id="inspector"></div>
-    <h2 style="margin-top:12px">Effets</h2>
+    <h2 style="margin-top:12px">Titres</h2>
+    <button id="addTitle">Ajouter un titre ici</button>
+    <div id="titleList" class="side" style="padding:0;overflow:visible"></div>
+    </div>
+    <div class="panel" id="panel-effets" role="tabpanel" aria-labelledby="tab-effets" hidden>
     <p class="muted">Placez la lecture au bon moment, puis touchez un effet.</p>
     <div id="fxTabs" class="fxtabs" role="tablist" aria-label="Catégories d'effets"></div>
     <input id="fxSearch" type="search" placeholder="Chercher un effet" aria-label="Chercher un effet">
@@ -150,10 +170,8 @@ progress{width:100%;accent-color:var(--accent-hi)}
     <p id="fxInfo" class="muted" role="status"></p>
     <details class="credit" id="fxPacks"><summary>Packs d'effets</summary><div id="fxPackList"></div></details>
     <div id="effectList" class="side" style="padding:0;overflow:visible"></div>
-    <h2 style="margin-top:12px">Titres</h2>
-    <button id="addTitle">Ajouter un titre ici</button>
-    <div id="titleList" class="side" style="padding:0;overflow:visible"></div>
-    <h2 style="margin-top:12px">Sous-titres</h2>
+    </div>
+    <div class="panel" id="panel-soustitres" role="tabpanel" aria-labelledby="tab-soustitres" hidden>
     <div class="row">
       <button id="genCaptions" hidden>Générer avec l'écoute</button>
       <button id="addCaption">Ajouter ici</button>
@@ -172,6 +190,7 @@ progress{width:100%;accent-color:var(--accent-hi)}
     </details>
     <div id="captionLook" class="row"></div>
     <div id="captionList" class="side" style="padding:0;overflow:visible"></div>
+    </div>
     <details class="credit"><summary>Crédits et licences</summary><p>Effets : sélection du skill « effects » de Vibha Ramprakash (licence MIT), réécrite pour le navigateur. Détourage : MediaPipe (Apache 2.0). Export : Mediabunny (MPL-2.0).</p><pre>Licences des éléments embarqués dans le Studio vidéo vertical
 
 1. Effets vidéo (src/montageEffects.ts, dans app.js)

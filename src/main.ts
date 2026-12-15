@@ -756,6 +756,7 @@ function addTitle(): void {
 const byStart = (a: { start: number }, b: { start: number }): number => a.start - b.start
 
 function renderCaptions(): void {
+  setCount('countCaptions', state.captions.length)
   $<HTMLButtonElement>('fixBtn').disabled = !state.captions.length
   const look = $('captionLook')
   if (!state.captions.length) look.replaceChildren()
@@ -1087,6 +1088,7 @@ function missingEffectCard(effect: MontageEffect): HTMLElement {
 }
 
 function renderEffects(): void {
+  setCount('countEffets', state.effects.length)
   $('effectList').replaceChildren(
     ...state.effects.map((effect) => {
       const def = EFFECTS[effect.fx]
@@ -1170,6 +1172,40 @@ function renderFrise(): void {
   $('captionTrack').replaceChildren(...bars(state.captions, (i) => state.captions[i]!.text, 'bar capbar'))
   $('effectTrack').replaceChildren(...bars(state.effects, (i) => EFFECTS[state.effects[i]!.fx]?.label ?? 'Effet inconnu', 'bar fxbar'))
   updateHead()
+}
+
+// ---------- onglets du panneau de droite ----------
+
+const PANELS = ['general', 'effets', 'soustitres'] as const
+type PanelId = (typeof PANELS)[number]
+
+function showPanel(id: PanelId, focus = false): void {
+  for (const p of PANELS) {
+    const tab = $<HTMLButtonElement>(`tab-${p}`)
+    const on = p === id
+    tab.setAttribute('aria-selected', String(on))
+    tab.tabIndex = on ? 0 : -1
+    $(`panel-${p}`).hidden = !on
+    if (on && focus) tab.focus()
+  }
+  // Les aperçus du carrousel ne se dessinent que lorsqu'ils sont visibles : on les relance à l'ouverture de l'onglet.
+  if (id === 'effets') carousel.invalidate()
+}
+
+/** Pastille de nombre sur un onglet : montre d'un coup d'œil ce qui est déjà posé, même onglet fermé. */
+const setCount = (id: 'countEffets' | 'countCaptions', n: number): void => {
+  $(id).textContent = n ? String(n) : ''
+}
+
+for (const tab of document.querySelectorAll<HTMLButtonElement>('.tab')) {
+  tab.onclick = () => showPanel(tab.dataset.panel as PanelId)
+  tab.onkeydown = (e) => {
+    const i = PANELS.indexOf(tab.dataset.panel as PanelId)
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? PANELS.length - 1 : -1
+    if (to < 0) return
+    e.preventDefault()
+    showPanel(PANELS[(to + PANELS.length) % PANELS.length]!, true)
+  }
 }
 
 function refresh(): void {
