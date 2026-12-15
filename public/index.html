@@ -20,7 +20,7 @@ button.small{padding:3px 8px;font-size:12px}
 button:disabled{opacity:.4;cursor:default}
 button.icon{display:inline-flex;align-items:center;justify-content:center}
 button.icon svg{display:block}
-#playBtn svg{width:18px;height:18px}
+#playBtn svg,#undoBtn svg,#redoBtn svg{width:18px;height:18px}
 select,textarea,input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 textarea{width:100%;resize:vertical}
 input[type=range]{width:100%;accent-color:var(--accent-hi)}
@@ -84,6 +84,8 @@ progress{width:100%;accent-color:var(--accent-hi)}
 <header>
   <h1>Studio vidéo vertical</h1>
   <span class="muted">Vos fichiers restent sur cet appareil. Fermer la page efface le montage.</span>
+  <button id="undoBtn" class="icon" aria-label="Annuler" title="Annuler (Ctrl+Z ou ⌘Z)" disabled></button>
+  <button id="redoBtn" class="icon" aria-label="Rétablir" title="Rétablir (Ctrl+Maj+Z ou ⌘⇧Z)" disabled></button>
   <button id="importBtn">Importer des clips</button>
   <button id="exportBtn" class="primary">Exporter en MP4</button>
   <input id="file" type="file" accept="video/*,image/*" multiple hidden>

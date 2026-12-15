@@ -82,7 +82,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return e
 }
 
-type IconName = 'play' | 'pause' | 'trash'
+type IconName = 'play' | 'pause' | 'trash' | 'undo' | 'redo'
 
 /** Tracés des icônes (grille 24×24). `solid` : forme pleine, sinon simple trait. */
 const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
@@ -94,6 +94,8 @@ const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
     { d: 'M6 7l1 13h10l1-13' },
     { d: 'M10 11v6M14 11v6' },
   ],
+  undo: [{ d: 'M9 5l-5 5 5 5' }, { d: 'M4 10h9a5 5 0 0 1 0 10h-3' }],
+  redo: [{ d: 'M15 5l5 5-5 5' }, { d: 'M20 10h-9a5 5 0 0 0 0 10h3' }],
 }
 
 /** Petite icône SVG qui prend la couleur du texte du bouton. Le bouton garde son `aria-label`. */
@@ -344,19 +346,117 @@ function release(clip: MontageClip): void {
   }
 }
 
+// ---------- historique (annuler / rétablir) ----------
+
+/** Le montage à un instant donné. Les plans sont gardés par référence : leurs médias restent chargés. */
+interface Snapshot {
+  clips: { clip: MontageClip; from: number; to: number; fit: ClipFit }[]
+  titles: MontageTitle[]
+  effects: MontageEffect[]
+  sel: number | null
+}
+
+const HISTORY_MAX = 60
+const past: Snapshot[] = []
+const future: Snapshot[] = []
+/** Plans dont le média est chargé. Un plan retiré reste ici tant qu'une étape de l'historique peut le ramener. */
+const alive = new Set<MontageClip>()
+let lastKey = ''
+let lastAt = 0
+
+const snapshot = (): Snapshot => ({
+  clips: state.clips.map((clip) => ({ clip, from: clip.from, to: clip.to, fit: clip.fit })),
+  titles: structuredClone(state.titles),
+  effects: structuredClone(state.effects),
+  sel: state.sel,
+})
+
+/** Libère les plans qu'aucune étape de l'historique ne peut plus ramener. */
+function collect(): void {
+  const used = new Set<MontageClip>(state.clips)
+  for (const snap of [...past, ...future]) for (const { clip } of snap.clips) used.add(clip)
+  for (const clip of alive) {
+    if (used.has(clip)) continue
+    release(clip)
+    alive.delete(clip)
+  }
+}
+
+function historyButtons(): void {
+  $<HTMLButtonElement>('undoBtn').disabled = !past.length
+  $<HTMLButtonElement>('redoBtn').disabled = !future.length
+}
+
+/**
+ * À appeler juste AVANT de modifier le montage. Avec une `key`, les modifications répétées du même
+ * réglage en moins d'une seconde (frappe, curseur) ne comptent que pour une étape.
+ */
+function checkpoint(key = ''): void {
+  const now = performance.now()
+  const merge = key !== '' && key === lastKey && now - lastAt < 1000
+  lastKey = key
+  lastAt = now
+  if (merge) return
+  past.push(snapshot())
+  future.length = 0
+  if (past.length > HISTORY_MAX) past.shift()
+  collect()
+  historyButtons()
+}
+
+function restore(snap: Snapshot): void {
+  pause()
+  state.clips = snap.clips.map(({ clip, from, to, fit }) => {
+    clip.from = from
+    clip.to = to
+    clip.fit = fit
+    return clip
+  })
+  state.titles = structuredClone(snap.titles)
+  state.effects = structuredClone(snap.effects)
+  state.sel = state.clips.some((c) => c.id === snap.sel) ? snap.sel : (state.clips[0]?.id ?? null)
+  lastKey = ''
+  refresh()
+  historyButtons()
+}
+
+function undo(): void {
+  const before = past.pop()
+  if (!before) return
+  future.push(snapshot())
+  restore(before)
+}
+
+function redo(): void {
+  const after = future.pop()
+  if (!after) return
+  past.push(snapshot())
+  restore(after)
+}
+
 async function addFiles(files: File[]): Promise<void> {
   notify('')
   const errors: string[] = []
+  let saved = false
   for (const file of files) {
     try {
       const clip = file.type.startsWith('image/') ? await imageClip(file) : await videoClip(file)
       if (state.sample) {
-        state.clips.forEach(release)
+        // Premier import : les plans d'exemple disparaissent pour de bon, l'historique repart à zéro.
+        past.length = 0
+        future.length = 0
         state.clips = []
         state.titles = []
         state.sample = false
         state.t = 0
+        collect()
+        historyButtons()
+        saved = true
+      } else if (!saved) {
+        checkpoint()
+        saved = true
       }
+      alive.add(clip)
       state.clips.push(clip)
       state.sel = clip.id
     } catch (e) {
@@ -378,6 +478,7 @@ function select(id: number): void {
 }
 
 function move(i: number, step: -1 | 1): void {
+  checkpoint()
   const [clip] = state.clips.splice(i, 1)
   if (clip) state.clips.splice(i + step, 0, clip)
   refresh()
@@ -385,9 +486,15 @@ function move(i: number, step: -1 | 1): void {
 
 function remove(i: number): void {
   pause()
+  if (!state.clips[i]) return
+  checkpoint()
   const [clip] = state.clips.splice(i, 1)
   if (!clip) return
-  release(clip)
+  // Le média reste chargé : « Annuler » doit pouvoir ramener le plan (voir `collect`).
+  if (clip.media instanceof HTMLVideoElement) {
+    clip.media.pause()
+    if (activeVideo === clip.media) activeVideo = null
+  }
   if (state.sel === clip.id) state.sel = state.clips[Math.min(i, state.clips.length - 1)]?.id ?? null
   refresh()
 }
@@ -437,6 +544,7 @@ function renderInspector(): void {
     if (ranges.to) ranges.to.value = String(clip.to)
   }
   const change = (edge: 'from' | 'to', value: number): void => {
+    checkpoint(`clip-${clip.id}-${edge}`)
     pause()
     if (edge === 'from') clip.from = Math.min(Math.max(0, value), clip.to - 0.2)
     else clip.to = Math.max(Math.min(clip.max, value), clip.from + 0.2)
@@ -462,6 +570,7 @@ function renderInspector(): void {
     {
       id: 'fit',
       onchange: (e: Event) => {
+        checkpoint()
         clip.fit = (e.target as HTMLSelectElement).value as ClipFit
         render()
       },
@@ -513,6 +622,7 @@ const numberField = (
       step: 0.1,
       value: item[key].toFixed(1),
       onchange: (e: Event) => {
+        checkpoint()
         item[key] = Math.max(0, Number((e.target as HTMLInputElement).value) || 0)
         if (item.end <= item.start) item.end = item.start + 0.5
         after()
@@ -529,6 +639,7 @@ function renderTitles(): void {
           {
             'aria-label': label,
             onchange: (e: Event) => {
+              checkpoint()
               ;(title as unknown as Record<string, string>)[key] = (e.target as HTMLSelectElement).value
               showItem(title)
             },
@@ -546,6 +657,7 @@ function renderTitles(): void {
           value: title.text,
           'aria-label': 'Texte du titre',
           oninput: (e: Event) => {
+            checkpoint(`title-${title.id}-text`)
             title.text = (e.target as HTMLTextAreaElement).value
             showItem(title)
             renderFrise()
@@ -578,6 +690,7 @@ function renderTitles(): void {
               title: 'Supprimer le titre',
               'aria-label': 'Supprimer le titre',
               onclick: () => {
+                checkpoint()
                 state.titles = state.titles.filter((t) => t.id !== title.id)
                 renderTitles()
                 renderFrise()
@@ -593,6 +706,7 @@ function renderTitles(): void {
 }
 
 function addTitle(): void {
+  checkpoint()
   state.titles.push({ id: nextId++, text: 'Votre titre', ...placement(3), position: 'bas', style: 'bandeau' })
   renderTitles()
   renderFrise()
@@ -602,6 +716,7 @@ function addTitle(): void {
 function addEffect(fx: EffectId): void {
   const def = EFFECTS[fx]
   pause()
+  checkpoint()
   const effect: MontageEffect = { id: nextId++, fx, ...placement(def.duration), text: def.text?.value ?? '' }
   state.effects.push(effect)
   if (def.person) void ensureSegmenter()
@@ -648,6 +763,7 @@ function renderEffects(): void {
               title: 'Retirer',
               'aria-label': `Retirer l'effet ${def.label}`,
               onclick: () => {
+                checkpoint()
                 state.effects = state.effects.filter((e) => e.id !== effect.id)
                 renderEffects()
                 renderFrise()
@@ -666,6 +782,7 @@ function renderEffects(): void {
                 rows: 1,
                 value: effect.text,
                 oninput: (e: Event) => {
+                  checkpoint(`fx-${effect.id}-text`)
                   effect.text = (e.target as HTMLTextAreaElement).value
                   showItem(effect)
                 },
@@ -837,6 +954,11 @@ addEventListener('drop', (e) => {
   if ($('overlay').hidden) void addFiles([...(e.dataTransfer?.files ?? [])])
 })
 setPlayButton(false)
+$('undoBtn').append(icon('undo'))
+$('redoBtn').append(icon('redo'))
+$('undoBtn').onclick = undo
+$('redoBtn').onclick = redo
+historyButtons()
 $('playBtn').onclick = () => (state.playing ? pause() : play())
 $('exportBtn').onclick = () => void exportVideo()
 $<HTMLInputElement>('safe').onchange = (e) => {
@@ -861,7 +983,18 @@ $('frise').onpointermove = (e) => {
 }
 addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement
-  if (e.code !== 'Space' || !$('overlay').hidden || target.closest('input,textarea,select,button')) return
+  if (!$('overlay').hidden) return
+  // Annuler / rétablir. Dans un champ de texte, Ctrl+Z reste celui du navigateur (frappe en cours).
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !target.closest('textarea,input:not([type=range]):not([type=checkbox])')) {
+    const key = e.key.toLowerCase()
+    if (key === 'z' || key === 'y') {
+      e.preventDefault()
+      if (key === 'y' || e.shiftKey) redo()
+      else undo()
+      return
+    }
+  }
+  if (e.code !== 'Space' || target.closest('input,textarea,select,button')) return
   e.preventDefault()
   if (state.playing) pause()
   else play()
@@ -889,6 +1022,7 @@ refresh()
 Promise.all([loadMontageFonts().catch((err) => console.error('[montage] polices', err)), document.fonts.load('800 80px Archivo').catch(() => {})]).then(async () => {
   if (!state.sample || state.clips.length) return
   state.clips = [await sampleClip('Exemple 1', '#155e75'), await sampleClip('Exemple 2', '#27343a')]
+  state.clips.forEach((clip) => alive.add(clip))
   state.titles = [{ id: nextId++, text: 'Votre titre ici', start: 0.5, end: 4.5, position: 'bas', style: 'etiquette' }]
   state.sel = state.clips[0]!.id
   state.t = 1
