@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Exception : src/montageEffects.ts reprend en canvas une sélection des effets du skill
-« effects » de Vibha Ramprakash, publié sous licence MIT (Copyright (c) 2026 Vibha Ramprakash).
-Sa mention de licence figure en tête du fichier et doit y rester. Les licences des autres
-éléments embarqués (Mediabunny, MediaPipe, polices) sont dans public/LICENSES.txt.
