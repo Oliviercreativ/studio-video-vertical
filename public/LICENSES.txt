@@ -1,0 +1,34 @@
+Licences des éléments embarqués dans le Studio vidéo vertical
+
+1. Effets vidéo (src/montageEffects.ts, dans app.js)
+   Portage en canvas d'une sélection du skill « effects »
+   (https://github.com/Vibha-Ramprakash/claude-video-effects).
+
+   MIT License — Copyright (c) 2026 Vibha Ramprakash
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+   and associated documentation files (the "Software"), to deal in the Software without
+   restriction, including without limitation the rights to use, copy, modify, merge, publish,
+   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+   Software is furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all copies or
+   substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+2. Mediabunny 1.66.4 (encodage et lecture MP4), licence MPL-2.0
+   https://github.com/Vanilagy/mediabunny
+   Code source et texte de la licence : https://www.mozilla.org/MPL/2.0/
+
+3. MediaPipe Tasks Vision 1.4.0 (détourage) et modèle selfie_segmenter.tflite, licence Apache 2.0
+   https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter
+   Texte de la licence : https://www.apache.org/licenses/LICENSE-2.0
+
+4. Polices (dossier fonts/)
+   Archivo Black et Instrument Serif : SIL Open Font License 1.1 (OFL-*.txt)
+   Permanent Marker : Apache License 2.0 (LICENSE-PermanentMarker.txt)

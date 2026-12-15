@@ -1,0 +1,842 @@
+/**
+ * Studio vidéo vertical : interface de l'artefact.
+ * Le dessin, les effets, le détourage et l'export sont dans les modules montage*.ts voisins.
+ */
+
+import {
+  clipAt,
+  clipDuration,
+  clipStart,
+  drawSource,
+  formatTimecode,
+  MONTAGE_MAX_SECONDS,
+  timelineDuration,
+  type ClipFit,
+  type MontageClip,
+  type MontageTitle,
+  type TitlePosition,
+  type TitleStyle,
+} from './montage'
+import { EFFECT_GROUPS, EFFECTS, type EffectId, type MontageEffect } from './montageEffects'
+import { exportMontage, type ExportResult } from './montageExport'
+import { createRenderer, loadMontageFonts, loadSegmenter, type Segmenter } from './montageRender'
+
+interface Downloads {
+  save(options: { filename: string; data: Blob }): Promise<void>
+}
+declare global {
+  interface Window {
+    claude?: { use(name: string): Promise<Downloads | null> }
+  }
+}
+
+type SegmenterState = 'idle' | 'loading' | 'ready' | 'failed'
+
+const state = {
+  clips: [] as MontageClip[],
+  titles: [] as MontageTitle[],
+  effects: [] as MontageEffect[],
+  sel: null as number | null,
+  t: 0,
+  playing: false,
+  sample: true,
+  safe: true,
+}
+
+const $ = <T extends HTMLElement>(id: string): T => {
+  const el = document.getElementById(id)
+  if (!el) throw new Error(`#${id} introuvable`)
+  return el as T
+}
+const preview = $<HTMLCanvasElement>('preview')
+const renderer = createRenderer(preview, () => segmenter)
+const downloadsReady = window.claude ? window.claude.use('downloads').catch(() => null) : null
+
+let nextId = 1
+let lastTick = 0
+let frame = 0
+let activeVideo: HTMLVideoElement | null = null
+let segmenter: Segmenter | null = null
+let segmenterState: SegmenterState = 'idle'
+let controller: AbortController | null = null
+let lastExport: (ExportResult & { url: string }) | null = null
+
+const total = (): number => timelineDuration(state.clips)
+const fmt = formatTimecode
+const notify = (text: string): void => {
+  $('notice').textContent = text
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Record<string, unknown> = {},
+  ...kids: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v as EventListener)
+    else if (k in e) (e as unknown as Record<string, unknown>)[k] = v
+    else e.setAttribute(k, String(v))
+  }
+  e.append(...kids)
+  return e
+}
+
+const once = (el: HTMLMediaElement, event: string): Promise<void> =>
+  new Promise((ok, ko) => {
+    const clean = () => {
+      el.removeEventListener(event, done)
+      el.removeEventListener('error', fail)
+    }
+    const done = () => {
+      clean()
+      ok()
+    }
+    const fail = () => {
+      clean()
+      ko(new Error('format illisible par ce navigateur. Convertissez en MP4 (H.264).'))
+    }
+    el.addEventListener(event, done)
+    el.addEventListener('error', fail)
+  })
+
+// ---------- détourage ----------
+
+function showSegmenter(): void {
+  const note = $('segNote')
+  note.textContent =
+    segmenterState === 'loading'
+      ? 'Préparation du détourage…'
+      : segmenterState === 'failed'
+        ? 'Détourage indisponible sur cet appareil : les effets passent devant la personne.'
+        : ''
+}
+
+/** Charge le détourage au premier effet qui en a besoin. */
+async function ensureSegmenter(): Promise<void> {
+  if (segmenterState === 'loading' || segmenterState === 'ready') return
+  segmenterState = 'loading'
+  showSegmenter()
+  try {
+    segmenter = await loadSegmenter()
+    segmenterState = 'ready'
+  } catch (err) {
+    console.error('[montage] détourage', err)
+    segmenterState = 'failed'
+  }
+  showSegmenter()
+  render()
+}
+
+// ---------- dessin ----------
+
+function updateHead(): void {
+  const sum = total()
+  $('time').textContent = `${fmt(state.t)} / ${fmt(sum)}`
+  $('head').style.left = sum ? `${(state.t / sum) * 100}%` : '0'
+}
+
+function render(): void {
+  updateHead()
+  const at = clipAt(state.clips, state.t)
+  const media = at?.clip.media
+  const video = media instanceof HTMLVideoElement ? media : null
+  if (video && video.readyState < 2) return // garde la dernière image pendant le saut
+  const image = !video && media ? (media as ImageBitmap) : null
+  renderer.render({
+    source: media ?? null,
+    sourceWidth: video ? video.videoWidth : (image?.width ?? 1),
+    sourceHeight: video ? video.videoHeight : (image?.height ?? 1),
+    fit: at?.clip.fit ?? 'cover',
+    t: state.t,
+    effects: state.effects,
+    titles: state.titles,
+  })
+  if (!state.safe) return
+  const ctx = preview.getContext('2d')
+  if (!ctx) return
+  const { width, height } = preview
+  ctx.save()
+  ctx.setLineDash([8, 8])
+  ctx.lineWidth = 2
+  ctx.strokeStyle = 'rgba(103,232,249,.75)'
+  ctx.strokeRect(width * 0.04, height * 0.14, width * 0.82, height * 0.64)
+  ctx.restore()
+}
+
+// ---------- lecture ----------
+
+function videoAt(t: number): { video: HTMLVideoElement; target: number } | null {
+  const at = clipAt(state.clips, t)
+  if (!at || !(at.clip.media instanceof HTMLVideoElement)) return null
+  return { video: at.clip.media, target: Math.min(at.clip.from + t - at.start, at.clip.max - 0.01) }
+}
+
+function driveVideo(): void {
+  const at = videoAt(state.t)
+  const video = at?.video ?? null
+  if (activeVideo && activeVideo !== video) activeVideo.pause()
+  activeVideo = video
+  if (!at) return
+  if (at.video.paused) {
+    at.video.currentTime = at.target
+    at.video.play().catch(() => {
+      at.video.muted = true
+      at.video.play().catch(() => {})
+    })
+  } else if (Math.abs(at.video.currentTime - at.target) > 0.3) {
+    at.video.currentTime = at.target
+  }
+}
+
+function tick(now: number): void {
+  if (!state.playing) return
+  state.t += Math.max(0, now - lastTick) / 1000
+  lastTick = Math.max(now, lastTick)
+  if (state.t >= total()) {
+    state.t = total()
+    pause()
+    return
+  }
+  driveVideo()
+  render()
+  frame = requestAnimationFrame(tick)
+}
+
+function play(): void {
+  if (!state.clips.length) return
+  if (state.t >= total() - 0.05) state.t = 0
+  state.playing = true
+  lastTick = performance.now()
+  $('playBtn').textContent = 'Pause'
+  driveVideo()
+  frame = requestAnimationFrame(tick)
+}
+
+function pause(): void {
+  state.playing = false
+  cancelAnimationFrame(frame)
+  activeVideo?.pause()
+  $('playBtn').textContent = 'Lire'
+  render()
+}
+
+function seek(t: number): void {
+  state.t = Math.min(Math.max(0, t), total())
+  if (!state.playing) {
+    const at = videoAt(state.t)
+    if (at && Math.abs(at.video.currentTime - at.target) > 0.02) at.video.currentTime = at.target
+  }
+  render()
+}
+
+/** Montre un titre ou un effet : sur son début, ou là où il est déjà installé. */
+function showItem(item: { start: number; end: number }): void {
+  if (state.t < item.start || state.t >= item.end) seek(item.start + Math.min(1, (item.end - item.start) * 0.6))
+  else render()
+}
+
+// ---------- import ----------
+
+function thumbOf(src: CanvasImageSource, sw: number, sh: number): string {
+  const c = h('canvas', { width: 72, height: 128 })
+  drawSource(c.getContext('2d')!, src, sw, sh, 'cover', 72, 128)
+  return c.toDataURL('image/jpeg', 0.7)
+}
+
+async function videoClip(file: File): Promise<MontageClip> {
+  const video = h('video', { playsInline: true, preload: 'auto' })
+  video.src = URL.createObjectURL(file)
+  await once(video, 'loadeddata')
+  if (!Number.isFinite(video.duration)) {
+    video.currentTime = 1e7
+    await once(video, 'durationchange')
+  }
+  if (!video.videoWidth) throw new Error('aucune image lisible dans ce fichier.')
+  video.currentTime = Math.min(0.1, video.duration / 2)
+  await once(video, 'seeked')
+  video.addEventListener('seeked', () => {
+    if (!state.playing) render()
+  })
+  return {
+    id: nextId++,
+    kind: 'video',
+    name: file.name,
+    file,
+    media: video,
+    max: video.duration,
+    from: 0,
+    to: Math.min(video.duration, MONTAGE_MAX_SECONDS),
+    fit: 'cover',
+    thumb: thumbOf(video, video.videoWidth, video.videoHeight),
+  }
+}
+
+async function imageClip(file: File): Promise<MontageClip> {
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Error('image illisible par ce navigateur.')
+  })
+  return {
+    id: nextId++,
+    kind: 'image',
+    name: file.name,
+    file,
+    media: image,
+    max: 30,
+    from: 0,
+    to: 3,
+    fit: 'cover',
+    thumb: thumbOf(image, image.width, image.height),
+  }
+}
+
+function release(clip: MontageClip): void {
+  if (clip.media instanceof HTMLVideoElement) {
+    if (activeVideo === clip.media) activeVideo = null
+    clip.media.pause()
+    URL.revokeObjectURL(clip.media.src)
+  } else {
+    clip.media.close()
+  }
+}
+
+async function addFiles(files: File[]): Promise<void> {
+  notify('')
+  const errors: string[] = []
+  for (const file of files) {
+    try {
+      const clip = file.type.startsWith('image/') ? await imageClip(file) : await videoClip(file)
+      if (state.sample) {
+        state.clips.forEach(release)
+        state.clips = []
+        state.titles = []
+        state.sample = false
+        state.t = 0
+      }
+      state.clips.push(clip)
+      state.sel = clip.id
+    } catch (e) {
+      errors.push(`${file.name} : ${(e as Error).message}`)
+    }
+  }
+  notify(errors.join(' '))
+  refresh()
+}
+
+// ---------- plans ----------
+
+function select(id: number): void {
+  state.sel = id
+  seek(clipStart(state.clips, id))
+  renderClips()
+  renderInspector()
+  renderFrise()
+}
+
+function move(i: number, step: -1 | 1): void {
+  const [clip] = state.clips.splice(i, 1)
+  if (clip) state.clips.splice(i + step, 0, clip)
+  refresh()
+}
+
+function remove(i: number): void {
+  pause()
+  const [clip] = state.clips.splice(i, 1)
+  if (!clip) return
+  release(clip)
+  if (state.sel === clip.id) state.sel = state.clips[Math.min(i, state.clips.length - 1)]?.id ?? null
+  refresh()
+}
+
+function renderClips(): void {
+  $('clipList').replaceChildren(
+    ...state.clips.map((c, i) =>
+      h(
+        'div',
+        {
+          className: 'clip',
+          tabIndex: 0,
+          'aria-current': String(c.id === state.sel),
+          onclick: () => select(c.id),
+          onkeydown: (e: KeyboardEvent) => {
+            if (e.key === 'Enter' && e.target === e.currentTarget) select(c.id)
+          },
+        },
+        h('img', { src: c.thumb, alt: '' }),
+        h('div', { style: 'min-width:0' }, h('b', { textContent: c.name }), h('span', { className: 'muted', textContent: fmt(clipDuration(c)) })),
+        h(
+          'div',
+          { className: 'tools', onclick: (e: Event) => e.stopPropagation() },
+          h('button', { className: 'small', textContent: '↑', title: 'Monter', 'aria-label': 'Monter', disabled: i === 0, onclick: () => move(i, -1) }),
+          h('button', { className: 'small', textContent: '↓', title: 'Descendre', 'aria-label': 'Descendre', disabled: i === state.clips.length - 1, onclick: () => move(i, 1) }),
+          h('button', { className: 'small', textContent: '✕', title: 'Retirer', 'aria-label': 'Retirer', onclick: () => remove(i) }),
+        ),
+      ),
+    ),
+  )
+}
+
+function renderInspector(): void {
+  const clip = state.clips.find((x) => x.id === state.sel)
+  if (!clip) {
+    $('inspector').replaceChildren(h('p', { className: 'muted', textContent: 'Importez un clip pour le découper.' }))
+    return
+  }
+  const info = h('p', { className: 'muted' })
+  const ranges: Partial<Record<'from' | 'to', HTMLInputElement>> = {}
+  const describe = (): void => {
+    info.textContent =
+      clip.kind === 'video'
+        ? `Garde de ${fmt(clip.from)} à ${fmt(clip.to)}, soit ${fmt(clipDuration(clip))}`
+        : `Affichée ${fmt(clipDuration(clip))}`
+    if (ranges.from) ranges.from.value = String(clip.from)
+    if (ranges.to) ranges.to.value = String(clip.to)
+  }
+  const change = (edge: 'from' | 'to', value: number): void => {
+    pause()
+    if (edge === 'from') clip.from = Math.min(Math.max(0, value), clip.to - 0.2)
+    else clip.to = Math.max(Math.min(clip.max, value), clip.from + 0.2)
+    describe()
+    renderClips()
+    renderFrise()
+    seek(clipStart(state.clips, clip.id) + (edge === 'from' ? 0 : clipDuration(clip) - 0.04))
+  }
+  const range = (edge: 'from' | 'to', label: string): HTMLLabelElement => {
+    const input = h('input', {
+      type: 'range',
+      id: `range-${edge}`,
+      min: 0,
+      max: clip.max,
+      step: 0.05,
+      oninput: (e: Event) => change(edge, Number((e.target as HTMLInputElement).value)),
+    })
+    ranges[edge] = input
+    return h('label', {}, label, input)
+  }
+  const fit = h(
+    'select',
+    {
+      id: 'fit',
+      onchange: (e: Event) => {
+        clip.fit = (e.target as HTMLSelectElement).value as ClipFit
+        render()
+      },
+    },
+    h('option', { value: 'cover', textContent: "Remplir l'écran (recadre)" }),
+    h('option', { value: 'contain', textContent: 'Image entière (bandes noires)' }),
+  )
+  fit.value = clip.fit
+  const here = (edge: 'from' | 'to'): HTMLButtonElement =>
+    h('button', {
+      className: 'small',
+      textContent: edge === 'from' ? "Commencer à l'image affichée" : "Finir à l'image affichée",
+      onclick: () => {
+        const at = clipAt(state.clips, state.t)
+        if (at && at.clip === clip) change(edge, clip.from + state.t - at.start)
+        else notify("Placez d'abord la tête de lecture sur ce plan.")
+      },
+    })
+  const parts =
+    clip.kind === 'video'
+      ? [range('from', 'Début'), range('to', 'Fin'), h('div', { className: 'row' }, here('from'), here('to'))]
+      : [range('to', 'Durée')]
+  $('inspector').replaceChildren(h('div', { className: 'card' }, ...parts, h('label', {}, 'Cadrage ', fit), info))
+  describe()
+}
+
+// ---------- titres et effets ----------
+
+/** Début proposé pour un ajout : la tête de lecture, sans dépasser la fin. */
+function placement(length: number): { start: number; end: number } {
+  const sum = total()
+  const start = Math.min(state.t, Math.max(0, sum - Math.min(length, 1)))
+  return { start: Math.round(start * 10) / 10, end: Math.round(Math.min(start + length, sum) * 10) / 10 }
+}
+
+const numberField = (
+  label: string,
+  item: { start: number; end: number },
+  key: 'start' | 'end',
+  after: () => void,
+): HTMLLabelElement =>
+  h(
+    'label',
+    {},
+    label,
+    h('input', {
+      type: 'number',
+      min: 0,
+      step: 0.1,
+      value: item[key].toFixed(1),
+      onchange: (e: Event) => {
+        item[key] = Math.max(0, Number((e.target as HTMLInputElement).value) || 0)
+        if (item.end <= item.start) item.end = item.start + 0.5
+        after()
+      },
+    }),
+  )
+
+function renderTitles(): void {
+  $('titleList').replaceChildren(
+    ...state.titles.map((title) => {
+      const choice = <T extends string>(key: 'position' | 'style', label: string, options: [T, string][]): HTMLSelectElement => {
+        const select = h(
+          'select',
+          {
+            'aria-label': label,
+            onchange: (e: Event) => {
+              ;(title as unknown as Record<string, string>)[key] = (e.target as HTMLSelectElement).value
+              showItem(title)
+            },
+          },
+          ...options.map(([value, textContent]) => h('option', { value, textContent })),
+        )
+        select.value = title[key]
+        return select
+      }
+      return h(
+        'div',
+        { className: 'card' },
+        h('textarea', {
+          rows: 2,
+          value: title.text,
+          'aria-label': 'Texte du titre',
+          oninput: (e: Event) => {
+            title.text = (e.target as HTMLTextAreaElement).value
+            showItem(title)
+            renderFrise()
+          },
+        }),
+        h(
+          'div',
+          { className: 'row' },
+          numberField('De ', title, 'start', () => {
+            renderTitles()
+            renderFrise()
+            seek(title.start)
+          }),
+          numberField('à ', title, 'end', () => {
+            renderTitles()
+            renderFrise()
+            showItem(title)
+          }),
+          h('span', { className: 'muted', textContent: 'secondes' }),
+        ),
+        h(
+          'div',
+          { className: 'row' },
+          choice<TitlePosition>('position', 'Position', [['haut', 'En haut'], ['milieu', 'Au milieu'], ['bas', 'En bas']]),
+          choice<TitleStyle>('style', 'Style', [['bandeau', 'Bandeau'], ['etiquette', 'Étiquette'], ['contour', 'Contour']]),
+          h('button', {
+            className: 'small',
+            textContent: 'Supprimer',
+            onclick: () => {
+              state.titles = state.titles.filter((t) => t.id !== title.id)
+              renderTitles()
+              renderFrise()
+              render()
+            },
+          }),
+        ),
+      )
+    }),
+  )
+}
+
+function addTitle(): void {
+  state.titles.push({ id: nextId++, text: 'Votre titre', ...placement(3), position: 'bas', style: 'bandeau' })
+  renderTitles()
+  renderFrise()
+  seek(state.titles[state.titles.length - 1]!.start)
+}
+
+function addEffect(fx: EffectId): void {
+  const def = EFFECTS[fx]
+  pause()
+  const effect: MontageEffect = { id: nextId++, fx, ...placement(def.duration), text: def.text?.value ?? '' }
+  state.effects.push(effect)
+  if (def.person) void ensureSegmenter()
+  renderEffects()
+  renderFrise()
+  // On montre l'effet une fois installé, pas à sa première image.
+  seek(effect.start + Math.min(1, (effect.end - effect.start) * 0.6))
+}
+
+function renderEffectButtons(): void {
+  $('effectGroups').replaceChildren(
+    ...EFFECT_GROUPS.map((group) =>
+      h(
+        'div',
+        { className: 'group' },
+        h('p', { className: 'muted caps', textContent: group.label }),
+        h(
+          'div',
+          { className: 'row' },
+          ...Object.values(EFFECTS)
+            .filter((e) => e.group === group.id)
+            .map((def) => h('button', { className: 'small fx', textContent: def.label, onclick: () => addEffect(def.id) })),
+        ),
+      ),
+    ),
+  )
+}
+
+function renderEffects(): void {
+  $('effectList').replaceChildren(
+    ...state.effects.map((effect) => {
+      const def = EFFECTS[effect.fx]
+      return h(
+        'div',
+        { className: 'card' },
+        h(
+          'div',
+          { className: 'row between' },
+          h('b', { textContent: def.label }),
+          h('button', {
+            className: 'small',
+            textContent: 'Retirer',
+            'aria-label': `Retirer l'effet ${def.label}`,
+            onclick: () => {
+              state.effects = state.effects.filter((e) => e.id !== effect.id)
+              renderEffects()
+              renderFrise()
+              render()
+            },
+          }),
+        ),
+        def.text
+          ? h(
+              'label',
+              {},
+              def.text.hint,
+              h('textarea', {
+                rows: 1,
+                value: effect.text,
+                oninput: (e: Event) => {
+                  effect.text = (e.target as HTMLTextAreaElement).value
+                  showItem(effect)
+                },
+              }),
+            )
+          : '',
+        h(
+          'div',
+          { className: 'row' },
+          numberField('Début (s) ', effect, 'start', () => {
+            renderEffects()
+            renderFrise()
+            seek(effect.start)
+          }),
+          numberField('Fin (s) ', effect, 'end', () => {
+            renderEffects()
+            renderFrise()
+            showItem(effect)
+          }),
+        ),
+      )
+    }),
+  )
+}
+
+function renderFrise(): void {
+  const sum = total()
+  $('track').replaceChildren(
+    ...state.clips.map((c) =>
+      h('div', { className: 'block', textContent: c.name, style: `flex:${clipDuration(c)} 1 0`, 'aria-current': String(c.id === state.sel) }),
+    ),
+  )
+  const bars = (items: { start: number; end: number }[], label: (i: number) => string, className: string): HTMLElement[] =>
+    items.flatMap((item, i) =>
+      item.start < sum
+        ? [h('div', { className, textContent: label(i), style: `left:${(item.start / sum) * 100}%;width:${((Math.min(item.end, sum) - item.start) / sum) * 100}%` })]
+        : [],
+    )
+  $('titleTrack').replaceChildren(...bars(state.titles, (i) => state.titles[i]!.text, 'bar'))
+  $('effectTrack').replaceChildren(...bars(state.effects, (i) => EFFECTS[state.effects[i]!.fx].label, 'bar fxbar'))
+  updateHead()
+}
+
+function refresh(): void {
+  renderClips()
+  renderInspector()
+  renderTitles()
+  renderEffects()
+  renderFrise()
+  const empty = !state.clips.length
+  $<HTMLButtonElement>('exportBtn').disabled = empty
+  $<HTMLButtonElement>('playBtn').disabled = empty
+  $<HTMLButtonElement>('addTitle').disabled = empty
+  document.querySelectorAll<HTMLButtonElement>('button.fx').forEach((b) => (b.disabled = empty))
+  seek(state.t)
+}
+
+// ---------- export ----------
+
+function closeDialog(): void {
+  $('dialog').querySelector('video')?.pause()
+  $('dialog').replaceChildren()
+  $('overlay').hidden = true
+  $('exportBtn').focus()
+}
+
+async function download(status: HTMLElement): Promise<void> {
+  if (!lastExport) return
+  const filename = 'montage-9x16.mp4'
+  if (!window.claude) {
+    h('a', { href: lastExport.url, download: filename }).click()
+    return
+  }
+  const downloads = await downloadsReady
+  if (!downloads) {
+    status.textContent = "Le téléchargement n'est pas disponible dans cette vue."
+    return
+  }
+  try {
+    await downloads.save({ filename, data: lastExport.blob })
+    status.textContent = 'Vidéo enregistrée.'
+  } catch (e) {
+    const code = (e as { code?: string }).code
+    status.textContent = code === 'declined' ? 'Téléchargement annulé.' : `Téléchargement impossible (${code ?? 'erreur'}).`
+  }
+}
+
+async function exportVideo(): Promise<void> {
+  if (!state.clips.length) return
+  const seconds = total()
+  if (seconds > MONTAGE_MAX_SECONDS) {
+    notify(`La vidéo dure ${fmt(seconds)} : 3 minutes au plus. Raccourcissez des plans avant d'exporter.`)
+    return
+  }
+  pause()
+  if (lastExport) URL.revokeObjectURL(lastExport.url)
+  lastExport = null
+  const abort = new AbortController()
+  controller = abort
+  const bar = h('progress', { max: 1, value: 0 })
+  const status = h('p', { role: 'status', textContent: 'Préparation…' })
+  const stop = h('button', {
+    textContent: "Annuler l'export",
+    onclick: () => {
+      abort.abort()
+      status.textContent = 'Annulation…'
+    },
+  })
+  $('dialog').replaceChildren(h('b', { textContent: 'Export en cours. Gardez cette page ouverte.' }), bar, status, stop)
+  $('overlay').hidden = false
+  stop.focus()
+  try {
+    // Sans le détourage, les effets « derrière toi » seraient faux dans la vidéo.
+    if (state.effects.some((e) => EFFECTS[e.fx].person)) {
+      status.textContent = 'Préparation du détourage…'
+      await ensureSegmenter()
+    }
+    const result = await exportMontage({
+      clips: state.clips,
+      titles: state.titles,
+      effects: state.effects,
+      segmenter,
+      signal: abort.signal,
+      onProgress: (ratio, label) => {
+        bar.value = ratio
+        if (!abort.signal.aborted) status.textContent = label
+      },
+    })
+    lastExport = { ...result, url: URL.createObjectURL(result.blob) }
+    const details = h('p', {
+      role: 'status',
+      className: 'muted',
+      textContent: `${result.width}×${result.height}, ${fmt(result.seconds)}, ${(result.blob.size / 1e6).toFixed(1)} Mo. ${result.warnings.join(' ')}`,
+    })
+    $('dialog').replaceChildren(
+      h('b', { textContent: 'Votre vidéo est prête' }),
+      h('video', { src: lastExport.url, controls: true, playsInline: true }),
+      details,
+      h('button', { className: 'primary', textContent: 'Télécharger le MP4', onclick: () => void download(details) }),
+      h('button', { textContent: 'Revenir au montage', onclick: closeDialog }),
+    )
+  } catch (e) {
+    if (abort.signal.aborted) {
+      closeDialog()
+      return
+    }
+    console.error(e)
+    $('dialog').replaceChildren(
+      h('b', { textContent: "L'export a échoué" }),
+      h('p', { textContent: (e as Error).message }),
+      h('button', { textContent: 'Revenir au montage', onclick: closeDialog }),
+    )
+  } finally {
+    if (controller === abort) controller = null
+  }
+}
+
+// ---------- contrôles ----------
+
+$('importBtn').onclick = () => $('file').click()
+$<HTMLInputElement>('file').onchange = (e) => {
+  const input = e.target as HTMLInputElement
+  void addFiles([...(input.files ?? [])])
+  input.value = ''
+}
+addEventListener('dragover', (e) => e.preventDefault())
+addEventListener('drop', (e) => {
+  e.preventDefault()
+  if ($('overlay').hidden) void addFiles([...(e.dataTransfer?.files ?? [])])
+})
+$('playBtn').onclick = () => (state.playing ? pause() : play())
+$('exportBtn').onclick = () => void exportVideo()
+$<HTMLInputElement>('safe').onchange = (e) => {
+  state.safe = (e.target as HTMLInputElement).checked
+  render()
+}
+$('addTitle').onclick = addTitle
+
+function seekFromPointer(e: PointerEvent): void {
+  const box = $('frise').getBoundingClientRect()
+  seek(((e.clientX - box.left) / box.width) * total())
+}
+$('frise').onpointerdown = (e) => {
+  $('frise').setPointerCapture(e.pointerId)
+  pause()
+  seekFromPointer(e)
+  const at = clipAt(state.clips, state.t)
+  if (at && at.clip.id !== state.sel) select(at.clip.id)
+}
+$('frise').onpointermove = (e) => {
+  if ($('frise').hasPointerCapture(e.pointerId)) seekFromPointer(e)
+}
+addEventListener('keydown', (e) => {
+  const target = e.target as HTMLElement
+  if (e.code !== 'Space' || !$('overlay').hidden || target.closest('input,textarea,select,button')) return
+  e.preventDefault()
+  if (state.playing) pause()
+  else play()
+})
+
+// ---------- plans d'exemple ----------
+
+async function sampleClip(label: string, color: string): Promise<MontageClip> {
+  const c = h('canvas', { width: 1080, height: 1920 })
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 1080, 1920)
+  ctx.fillStyle = '#fff'
+  ctx.textAlign = 'center'
+  ctx.font = '800 110px Archivo, sans-serif'
+  ctx.fillText(label, 540, 900)
+  ctx.font = '400 52px Archivo, sans-serif'
+  ctx.fillText('Importez vos clips', 540, 1000)
+  const media = await createImageBitmap(c)
+  return { id: nextId++, kind: 'image', name: label, file: new File([], label), media, max: 30, from: 0, to: 3, fit: 'cover', thumb: thumbOf(media, 1080, 1920) }
+}
+
+renderEffectButtons()
+refresh()
+Promise.all([loadMontageFonts().catch((err) => console.error('[montage] polices', err)), document.fonts.load('800 80px Archivo').catch(() => {})]).then(async () => {
+  if (!state.sample || state.clips.length) return
+  state.clips = [await sampleClip('Exemple 1', '#155e75'), await sampleClip('Exemple 2', '#27343a')]
+  state.titles = [{ id: nextId++, text: 'Votre titre ici', start: 0.5, end: 4.5, position: 'bas', style: 'etiquette' }]
+  state.sel = state.clips[0]!.id
+  state.t = 1
+  refresh()
+})

@@ -1,0 +1,21 @@
+{
+  "name": "studio-video-vertical",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Studio de montage vidéo vertical 9:16 dans le navigateur : 30 effets, détourage de la personne, export MP4",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "node scripts/build.mjs",
+    "serve": "python3 scripts/serve.py"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.4.0",
+    "mediabunny": "1.66.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
