@@ -1,7 +1,7 @@
 Licences des éléments embarqués dans le Studio vidéo vertical
 
-1. Effets vidéo (src/montageEffects.ts, dans app.js)
-   Portage en canvas d'une sélection du skill « effects »
+1. Effets vidéo (src/montageEffects.ts dans app.js, et le pack effects/skill-effets.js)
+   Portage en canvas des effets du skill « effects »
    (https://github.com/Vibha-Ramprakash/claude-video-effects).
 
    MIT License — Copyright (c) 2026 Vibha Ramprakash

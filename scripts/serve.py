@@ -1,6 +1,6 @@
 """Petit serveur local pour essayer dist/, avec une politique de sécurité proche de celle d'un artefact Claude.
 
-Usage : python3 scripts/serve.py [port]    (par défaut 8766, adresse http://127.0.0.1:8766)
+Usage : python3 scripts/serve.py [port] [dossier]    (par défaut 8766 et dist/, adresse http://127.0.0.1:8766)
 """
 import functools
 import http.server
@@ -8,7 +8,7 @@ import os
 import sys
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
-DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist")
+DIST = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist")
 
 POLICY = (
     "default-src 'none'; "

@@ -21,7 +21,9 @@ import {
   type TitlePosition,
   type TitleStyle,
 } from './montage'
-import { EFFECT_GROUPS, EFFECTS, type EffectId, type MontageEffect } from './montageEffects'
+import { createCarousel, type PreviewSource } from './effectCarousel'
+import { effectErrors, EFFECTS, setShotsSource, type EffectId, type MontageEffect } from './montageEffects'
+import { loadPacks, packsStatus } from './packs'
 import { exportMontage, speechAudio, type ExportResult } from './montageExport'
 import { createRenderer, loadMontageFonts, loadSegmenter, type Segmenter } from './montageRender'
 
@@ -206,6 +208,7 @@ function render(): void {
     captions: state.captions,
     captionLook: state.captionLook,
   })
+  if (!state.playing) refreshPreviews()
   if (!state.safe) return
   const ctx = preview.getContext('2d')
   if (!ctx) return
@@ -298,6 +301,12 @@ function thumbOf(src: CanvasImageSource, sw: number, sh: number): string {
   return c.toDataURL('image/jpeg', 0.7)
 }
 
+function shotOf(src: CanvasImageSource, sw: number, sh: number): HTMLCanvasElement {
+  const c = h('canvas', { width: 270, height: 480 })
+  drawSource(c.getContext('2d')!, src, sw, sh, 'cover', 270, 480)
+  return c
+}
+
 async function videoClip(file: File): Promise<MontageClip> {
   const video = h('video', { playsInline: true, preload: 'auto' })
   video.src = URL.createObjectURL(file)
@@ -323,6 +332,7 @@ async function videoClip(file: File): Promise<MontageClip> {
     to: Math.min(video.duration, MONTAGE_MAX_SECONDS),
     fit: 'cover',
     thumb: thumbOf(video, video.videoWidth, video.videoHeight),
+    shot: shotOf(video, video.videoWidth, video.videoHeight),
   }
 }
 
@@ -341,6 +351,7 @@ async function imageClip(file: File): Promise<MontageClip> {
     to: 3,
     fit: 'cover',
     thumb: thumbOf(image, image.width, image.height),
+    shot: shotOf(image, image.width, image.height),
   }
 }
 
@@ -902,6 +913,7 @@ async function generateCaptions(): Promise<void> {
 
 function addEffect(fx: EffectId): void {
   const def = EFFECTS[fx]
+  if (!def) return
   pause()
   checkpoint()
   const effect: MontageEffect = { id: nextId++, fx, ...placement(def.duration), text: def.text?.value ?? '' }
@@ -913,22 +925,89 @@ function addEffect(fx: EffectId): void {
   seek(effect.start + Math.min(1, (effect.end - effect.start) * 0.6))
 }
 
-function renderEffectButtons(): void {
-  $('effectGroups').replaceChildren(
-    ...EFFECT_GROUPS.map((group) =>
+/** L'image en cours du montage, pour dessiner les aperçus du carrousel. */
+function previewSource(): PreviewSource | null {
+  const at = clipAt(state.clips, state.t)
+  const media = at?.clip.media
+  if (!at || !media) return null
+  const video = media instanceof HTMLVideoElement ? media : null
+  if (video && video.readyState < 2) return null
+  const image = video ? null : (media as ImageBitmap)
+  return {
+    source: media,
+    width: video ? video.videoWidth : image!.width,
+    height: video ? video.videoHeight : image!.height,
+    fit: at.clip.fit,
+  }
+}
+
+const carousel = createCarousel({
+  tabs: $('fxTabs'),
+  track: $('fxTrack'),
+  prev: $<HTMLButtonElement>('fxPrev'),
+  next: $<HTMLButtonElement>('fxNext'),
+  search: $<HTMLInputElement>('fxSearch'),
+  info: $('fxInfo'),
+  getSource: previewSource,
+  getSegmenter: () => segmenter,
+  wantSegmenter: () => void ensureSegmenter(),
+  pick: addEffect,
+})
+setShotsSource(() => state.clips.flatMap((c) => (c.shot ? [c.shot] : [])))
+
+let previewTimer = 0
+let knownErrors = 0
+/** Les aperçus se redessinent un instant après le dernier changement d'image. */
+function refreshPreviews(): void {
+  window.clearTimeout(previewTimer)
+  previewTimer = window.setTimeout(() => {
+    carousel.invalidate()
+    // Un effet qui vient de planter est signalé dans la liste des effets posés.
+    if (effectErrors.size !== knownErrors) {
+      knownErrors = effectErrors.size
+      renderEffects()
+    }
+  }, 350)
+}
+
+function renderPackInfo(): void {
+  const { loaded, failed } = packsStatus
+  const line = (text: string, className = ''): HTMLElement => h('p', { className, textContent: text })
+  $('fxPackList').replaceChildren(
+    ...loaded.map((p) => line(`${p.name} · version ${p.version} · ${p.count} effet${p.count > 1 ? 's' : ''}${p.skipped.length ? ` (${p.skipped.length} ignoré${p.skipped.length > 1 ? 's' : ''})` : ''}`)),
+    ...loaded.flatMap((p) => p.skipped.map((reason) => line(`${p.name} : ${reason}`, 'bad'))),
+    ...failed.map((f) => line(`${f.file} : ${f.message}`, 'bad')),
+    line('Pour ajouter des effets : voir docs/ajouter-des-effets.md.', 'muted'),
+  )
+}
+
+/** Carte d'un effet dont le pack n'est pas chargé : on peut le retirer, il reste ignoré à l'export. */
+function missingEffectCard(effect: MontageEffect): HTMLElement {
+  return h(
+    'div',
+    { className: 'card' },
+    h(
+      'div',
+      { className: 'row between' },
+      h('b', { textContent: 'Effet introuvable' }),
       h(
-        'div',
-        { className: 'group' },
-        h('p', { className: 'muted caps', textContent: group.label }),
-        h(
-          'div',
-          { className: 'row' },
-          ...Object.values(EFFECTS)
-            .filter((e) => e.group === group.id)
-            .map((def) => h('button', { className: 'small fx', textContent: def.label, onclick: () => addEffect(def.id) })),
-        ),
+        'button',
+        {
+          className: 'small icon',
+          title: 'Retirer',
+          'aria-label': 'Retirer cet effet introuvable',
+          onclick: () => {
+            checkpoint()
+            state.effects = state.effects.filter((e) => e.id !== effect.id)
+            renderEffects()
+            renderFrise()
+            render()
+          },
+        },
+        icon('trash'),
       ),
     ),
+    h('p', { className: 'muted', textContent: `Le pack « ${effect.fx.split(':')[0]} » n'est pas chargé : cet effet est ignoré.` }),
   )
 }
 
@@ -936,6 +1015,7 @@ function renderEffects(): void {
   $('effectList').replaceChildren(
     ...state.effects.map((effect) => {
       const def = EFFECTS[effect.fx]
+      if (!def) return missingEffectCard(effect)
       return h(
         'div',
         { className: 'card' },
@@ -960,6 +1040,9 @@ function renderEffects(): void {
             icon('trash'),
           ),
         ),
+        effectErrors.has(effect.fx)
+          ? h('p', { className: 'muted', style: 'color:var(--warn)', textContent: `Cet effet a rencontré une erreur et est ignoré : ${effectErrors.get(effect.fx)}` })
+          : '',
         def.text
           ? h(
               'label',
@@ -1010,7 +1093,7 @@ function renderFrise(): void {
     )
   $('titleTrack').replaceChildren(...bars(state.titles, (i) => state.titles[i]!.text, 'bar'))
   $('captionTrack').replaceChildren(...bars(state.captions, (i) => state.captions[i]!.text, 'bar capbar'))
-  $('effectTrack').replaceChildren(...bars(state.effects, (i) => EFFECTS[state.effects[i]!.fx].label, 'bar fxbar'))
+  $('effectTrack').replaceChildren(...bars(state.effects, (i) => EFFECTS[state.effects[i]!.fx]?.label ?? 'Effet inconnu', 'bar fxbar'))
   updateHead()
 }
 
@@ -1088,7 +1171,7 @@ async function exportVideo(): Promise<void> {
   stop.focus()
   try {
     // Sans le détourage, les effets « derrière toi » seraient faux dans la vidéo.
-    if (state.effects.some((e) => EFFECTS[e.fx].person)) {
+    if (state.effects.some((e) => EFFECTS[e.fx]?.person)) {
       status.textContent = 'Préparation du détourage…'
       await ensureSegmenter()
     }
@@ -1215,10 +1298,10 @@ async function sampleClip(label: string, color: string): Promise<MontageClip> {
   ctx.font = '400 52px Archivo, sans-serif'
   ctx.fillText('Importez vos clips', 540, 1000)
   const media = await createImageBitmap(c)
-  return { id: nextId++, kind: 'image', name: label, file: new File([], label), media, max: 30, from: 0, to: 3, fit: 'cover', thumb: thumbOf(media, 1080, 1920) }
+  return { id: nextId++, kind: 'image', name: label, file: new File([], label), media, max: 30, from: 0, to: 3, fit: 'cover', thumb: thumbOf(media, 1080, 1920), shot: shotOf(media, 1080, 1920) }
 }
 
-renderEffectButtons()
+carousel.rebuild()
 refresh()
 Promise.all([loadMontageFonts().catch((err) => console.error('[montage] polices', err)), document.fonts.load('800 80px Archivo').catch(() => {})]).then(async () => {
   if (!state.sample || state.clips.length) return
@@ -1228,4 +1311,13 @@ Promise.all([loadMontageFonts().catch((err) => console.error('[montage] polices'
   state.sel = state.clips[0]!.id
   state.t = 1
   refresh()
+})
+  .then(() => carousel.invalidate())
+
+// Les packs d'effets se chargent après la page : un pack défaillant n'empêche pas le Studio de démarrer.
+void loadPacks(document.baseURI).then(() => {
+  carousel.rebuild()
+  renderPackInfo()
+  renderEffects()
+  renderFrise()
 })

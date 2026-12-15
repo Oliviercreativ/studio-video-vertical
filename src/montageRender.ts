@@ -12,7 +12,18 @@ import {
   type MontageCaption,
   type MontageTitle,
 } from './montage'
-import { activeEffects, clamp, EFFECTS, type FxFrame, type Head, type MontageEffect } from './montageEffects'
+import {
+  activeEffects,
+  clamp,
+  effectDef,
+  effectErrors,
+  KIT,
+  shotTiles,
+  type EffectId,
+  type FxFrame,
+  type Head,
+  type MontageEffect,
+} from './montageEffects'
 
 /** Taille envoyée au détourage : petite, au format 9:16. */
 /** Les fichiers de l'artefact se trouvent à côté de la page. */
@@ -165,7 +176,7 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
     }
 
     const effects = activeEffects(input.effects, t)
-    const freezing = effects.find((e) => EFFECTS[e.fx].freeze)
+    const freezing = effects.find((e) => effectDef(e.fx)?.freeze)
     if (!freezing) {
       frozenId = -1
     } else if (frozenId !== freezing.id || t <= frozenT) {
@@ -177,7 +188,7 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
     }
     let found: Head | null = null
     let masked = false
-    if (effects.some((e) => EFFECTS[e.fx].person) && getSegmenter()) {
+    if (effects.some((e) => effectDef(e.fx)?.person) && getSegmenter()) {
       found = detect(t)
       masked = true
     }
@@ -189,8 +200,15 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
     let headAt = 0.4
     let dx = 0
     for (const effect of effects) {
-      const camera = EFFECTS[effect.fx].camera?.(t - effect.start, effect.end - effect.start)
-      if (camera && camera.zoom > zoom) ({ zoom, headAt, dx = 0 } = camera)
+      const def = effectDef(effect.fx)
+      if (!def?.camera || effectErrors.has(effect.fx)) continue
+      let camera: ReturnType<NonNullable<typeof def.camera>> | null = null
+      try {
+        camera = def.camera(t - effect.start, effect.end - effect.start)
+      } catch (e) {
+        failed(effect.fx, e)
+      }
+      if (camera && Number.isFinite(camera.zoom) && camera.zoom > zoom) ({ zoom, headAt, dx = 0 } = camera)
     }
     const view = cameraRect(zoom, headAt, rawHead, width, height, dx)
     ctx.drawImage(base.canvas, view.x, view.y, view.w, view.h, 0, 0, width, height)
@@ -232,8 +250,8 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
     }
 
     for (const effect of effects) {
-      const draw = EFFECTS[effect.fx].draw
-      if (!draw) continue
+      const draw = effectDef(effect.fx)?.draw
+      if (!draw || effectErrors.has(effect.fx)) continue
       const frame: FxFrame = {
         ctx,
         w: width,
@@ -245,10 +263,25 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
         behind,
         offFace,
         scratch,
+        kit: KIT,
+        shots: shotTiles,
       }
+      // Un effet qui plante (surtout ceux d'un pack) ne doit pas arrêter le montage : on le saute et on le signale.
+      const transform = ctx.getTransform()
       ctx.save()
-      draw(frame)
-      ctx.restore()
+      try {
+        draw(frame)
+      } catch (e) {
+        failed(effect.fx, e)
+        ctx.setTransform(transform)
+        ctx.globalAlpha = 1
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.shadowColor = 'transparent'
+        ctx.shadowBlur = 0
+        ctx.filter = 'none'
+      } finally {
+        ctx.restore()
+      }
     }
 
     drawTitles(ctx, input.titles, t, width, height)
@@ -256,6 +289,12 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
   }
 
   return { render }
+}
+
+function failed(fx: EffectId, e: unknown): void {
+  const message = e instanceof Error ? e.message : String(e)
+  effectErrors.set(fx, message)
+  console.error(`[effets] « ${fx} » a planté et sera ignoré :`, e)
 }
 
 /** Charge le détourage (MediaPipe), servi par l'application elle-même. */

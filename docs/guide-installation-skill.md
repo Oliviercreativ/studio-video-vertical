@@ -3,8 +3,8 @@
 Ce guide installe le skill **effects** dans l'onglet **Code** de Claude desktop. Ensuite, vous donnez une vidéo à Claude, vous décrivez l'effet voulu, et il vous rend une vidéo montée.
 
 Deux outils vont ensemble :
-- **Le Studio vidéo vertical** (ce dépôt) : montage simple dans le navigateur, 40 effets, export MP4.
-- **Le skill effects** (ce guide) : les 51 effets d'origine, rendus par Claude sur votre ordinateur. Le skill n'est pas copié dans ce dépôt : il vient de son dépôt d'origine, https://github.com/Vibha-Ramprakash/claude-video-effects
+- **Le Studio vidéo vertical** (ce dépôt) : montage simple dans le navigateur, 66 effets (dont les 51 du skill, portés en canvas), export MP4.
+- **Le skill effects** (ce guide) : les 51 effets d'origine, rendus par Claude sur votre ordinateur, avec le suivi du visage d'origine et la datation sur les mots prononcés. Le skill n'est pas copié dans ce dépôt : il vient de son dépôt d'origine, https://github.com/Vibha-Ramprakash/claude-video-effects
 
 ## Avant tout : avoir le Studio
 
@@ -48,18 +48,24 @@ git clone https://github.com/Vibha-Ramprakash/claude-video-effects ~/.claude/ski
 
 Sous Windows, remplacez `~/.claude/skills/effects` par `$HOME\.claude\skills\effects`.
 
-## Studio puis skill : monter, puis ajouter les effets restants
+## Studio puis skill : monter, puis aller plus loin
 
-Le Studio contient déjà 40 effets, portés du skill. Pour les 14 autres (`orbit`, `profile-wall`, `phone-fan`, `carousel-spin`, `place-in-grid`…), enchaînez les deux outils :
+Le Studio contient maintenant des portages des **51 effets** du skill (37 intégrés, 14 dans le pack « Effets du skill »). Le skill reste utile quand vous voulez :
 
-1. Dans le **Studio**, coupez, assemblez, ajoutez vos titres et les effets que le Studio propose, puis **Exportez en MP4**.
+- les **effets d'origine**, plus fidèles que les portages canvas (options `count`, `speed`, `images`, `turns`… que le Studio n'expose pas) ;
+- **caler un effet sur un mot** prononcé (« quand je dis promotion ») : le skill sait dater les mots ;
+- un suivi du visage plus précis (le Studio estime la tête à partir de la silhouette).
+
+Pour enchaîner les deux outils :
+
+1. Dans le **Studio**, coupez, assemblez, ajoutez vos titres et vos effets, puis **exportez en MP4**.
 2. Dans l'onglet **Code**, tapez `/effects` et glissez le MP4 exporté dans la conversation.
-3. Demandez les effets qui manquent, avec le moment voulu (« orbit de 3 s à 6 s »).
+3. Demandez les effets voulus, avec le moment (« orbit de 3 s à 6 s »).
 
 À savoir :
 - **ffmpeg** et **Python 3.10 ou plus** doivent être installés (tableau plus haut) : c'est le skill qui les utilise, le Studio n'en a pas besoin.
 - La vidéo est encodée deux fois (Studio, puis skill) : une très légère perte de qualité, invisible sur un Reel.
-- Les neuf effets qui utilisent vos propres images (`orbit`, `profile-wall`, `phone-fan`…) demandent un dossier de captures ou de couvertures : donnez-le à Claude en même temps que la vidéo.
+- Les effets qui utilisent vos propres images (`orbit`, `profile-wall`, `phone-fan`…) demandent un dossier de captures ou de couvertures : donnez-le à Claude en même temps que la vidéo. Dans le Studio, ces effets se servent des plans de votre montage.
 - Ne mettez pas deux fois le même effet : si le Studio l'a déjà appliqué, il est dans l'image exportée.
 
 ## Première utilisation

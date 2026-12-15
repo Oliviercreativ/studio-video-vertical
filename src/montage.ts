@@ -22,6 +22,8 @@ export interface MontageClip {
   to: number
   fit: ClipFit
   thumb: string
+  /** Image 9:16 du plan (270×480), pour les effets qui montrent les vidéos du montage. */
+  shot?: CanvasImageSource
 }
 
 export type TitlePosition = 'haut' | 'milieu' | 'bas'
