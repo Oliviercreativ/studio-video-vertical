@@ -3,24 +3,30 @@
 Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé pour des commerçants qui veulent monter leurs Reels, Shorts et TikTok sans logiciel.
 
 - Importez des vidéos et des photos, coupez-les, remettez-les dans l'ordre.
-- Ajoutez des titres et **30 effets** : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, etc.
+- Ajoutez des titres et **40 effets** : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, widgets en verre, tier list, etc.
 - Exportez un **MP4 H.264 en 1080×1920, 30 images/s, avec le son** (3 minutes maximum).
 - Les fichiers restent sur l'appareil : rien n'est envoyé sur un serveur.
 
 Le projet est publié comme **artefact Claude**, mais ce dépôt contient tout ce qu'il faut pour le reconstruire, le modifier ou l'héberger ailleurs. Il n'y a aucun serveur : c'est une page statique.
 
-## Les 30 effets
+## Les 40 effets
 
 | Groupe | Effets |
 |---|---|
-| Caméra et couleurs | Coup de zoom, Travelling lent, Cadre sur le visage, Ambiance cinéma, Noir et blanc, Lumière chaude, Couleurs vives, Avant / après |
-| Derrière toi | Mot géant, Mot barré, Projecteur, Compte à rebours, Liste à cocher, Collage rouge, Enseigne LED, Interrupteurs, Mot au crayon, Sélection agrandie, Ticket de caisse, Pluie de touches |
-| Textes | Titre choc, Ruban adhésif, Tampon, Salle de montage, Une de magazine, Gribouillis feutre, Tâches en cours |
-| Réseaux sociaux | Commentaire, Bouton Suivre, Messages reçus |
+| Caméra et couleurs | Coup de zoom, Travelling lent, Cadre sur le visage, Ambiance cinéma, Noir et blanc, Lumière chaude, Couleurs vives, Avant / après, Zoom sur les chiffres |
+| Derrière toi | Mot géant, Mot barré, Projecteur, Compte à rebours, Liste à cocher, Collage rouge, Enseigne LED, Interrupteurs, Mot au crayon, Sélection agrandie, Ticket de caisse, Pluie de touches, Vignettes en arc, Fond lavande, Pages de journal |
+| Textes | Titre choc, Ruban adhésif, Tampon, Salle de montage, Une de magazine, Gribouillis feutre, Tâches en cours, Pause et flèche, Bandeau titre, Tier list |
+| Réseaux sociaux | Commentaire, Bouton Suivre, Messages reçus, Mur de titres, Widgets en verre, Courbe en verre |
 
 Les effets « derrière toi » découpent la personne avec un modèle de détourage (MediaPipe, dans le navigateur) pour passer le texte **derrière** elle.
 
-Ce sont des **portages en canvas** de 27 des 51 effets du skill [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) (les quatre ambiances de couleur comptent pour un seul). Ils ressemblent aux originaux sans être identiques. Pour les 51 effets d'origine, rendus par Claude sur votre ordinateur, voir le [guide d'installation du skill](docs/guide-installation-skill.md).
+Ce sont des **portages en canvas** de 37 des 51 effets du skill [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) (les quatre ambiances de couleur comptent pour un seul). Ils ressemblent aux originaux sans être identiques. Les 14 autres ne sont pas portés : neuf demandent vos propres images (reels, couvertures), cinq sont très particuliers (glitch, tunnel, courbe sonore…).
+
+### Avoir les 51 effets : le Studio, puis le skill
+
+Le Studio ne peut pas charger un skill tout seul : ses effets sont écrits en canvas dans la page. Pour aller au-delà des 40 effets, montez d'abord votre vidéo dans le Studio, exportez le MP4, puis donnez-le au skill `effects` dans Claude Code. Chaque outil fait ce qu'il sait faire de mieux : le Studio pour couper, assembler et titrer, le skill pour les effets restants (`orbit`, `profile-wall`, `phone-fan`…).
+
+Cette seconde étape demande **ffmpeg** et **Python 3.10 ou plus** sur l'ordinateur, et ajoute un deuxième encodage. Tout est expliqué dans le [guide d'installation du skill](docs/guide-installation-skill.md).
 
 ## Essayer en local
 
@@ -51,6 +57,7 @@ Tout est dans `src/montageEffects.ts`. L'interface se met à jour toute seule à
 1. Ajoutez l'identifiant dans le type `EffectId`.
 2. Écrivez une fonction `drawMonEffet(f: FxFrame)`. Elle reçoit le contexte canvas, la position de la tête (`f.head`), le temps écoulé (`f.lt`) et la durée (`f.d`). `f.behind(() => …)` dessine derrière la personne, `f.offFace(() => …)` dessine devant sans jamais couvrir le visage.
 3. Ajoutez une entrée dans `EFFECTS` : libellé, groupe, couche de dessin, durée, besoin de détourage, texte par défaut.
+4. Facultatif : `camera` pour piloter le cadrage (zoom, hauteur de la tête et décalage horizontal `dx`), `freeze: true` pour figer l'image pendant l'effet.
 
 ## Structure
 
@@ -58,7 +65,7 @@ Tout est dans `src/montageEffects.ts`. L'interface se met à jour toute seule à
 |---|---|
 | `src/main.ts` | Interface : plans, titres, effets, ligne de temps, aperçu, export |
 | `src/montage.ts` | Types et calculs de la ligne de temps, dessin des plans et des titres |
-| `src/montageEffects.ts` | Catalogue des 30 effets |
+| `src/montageEffects.ts` | Catalogue des 40 effets |
 | `src/montageRender.ts` | Composition d'une image : détourage, caméra, effets, titres |
 | `src/montageExport.ts` | Export MP4 avec Mediabunny (image et son) |
 | `src/modelData.ts` | Modèle de détourage embarqué (base64) |
@@ -68,6 +75,7 @@ Tout est dans `src/montageEffects.ts`. L'interface se met à jour toute seule à
 
 ## Limites connues
 
+- « Pause et flèche » fige l'image au premier instant où elle est affichée : à l'export c'est exact, dans l'aperçu c'est approximatif si vous déplacez la tête de lecture.
 - Il n'y a pas de détecteur de visage : la tête est estimée à partir du haut de la silhouette, donc certains placements peuvent être légèrement décalés.
 - Testé avec Chrome. Pas testé sur Safari ni sur téléphone.
 - Les textes par défaut sont en français et parlent de Conflans-Sainte-Honorine : chaque effet permet de les changer.

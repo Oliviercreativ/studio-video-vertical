@@ -60,12 +60,12 @@ export function headFromMask(mask: ArrayLike<number>, width: number, height: num
 }
 
 /** Zone de l'image à agrandir pour zoomer sur la tête (zoom plafonné à 2x). */
-export function cameraRect(zoom: number, headAt: number, head: Head, width: number, height: number) {
+export function cameraRect(zoom: number, headAt: number, head: Head, width: number, height: number, dx = 0) {
   const z = clamp(zoom, 1, 2)
   const w = width / z
   const h = height / z
   const centerY = head.y + h * (0.5 - headAt)
-  return { x: clamp(head.x - w / 2, 0, width - w), y: clamp(centerY - h / 2, 0, height - h), w, h, zoom: z }
+  return { x: clamp(head.x + dx * width - w / 2, 0, width - w), y: clamp(centerY - h / 2, 0, height - h), w, h, zoom: z }
 }
 
 export function smoothHead(previous: Head | null, next: Head, k = 0.25): Head {
@@ -101,6 +101,10 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
   let previousMask: Float32Array | null = null
   let previousHead: Head | null = null
   let previousT = -1
+  // Image figée par un effet (« Pause et flèche ») : prise à son premier passage.
+  const frozen = canvas2d(width, height)
+  let frozenId = -1
+  let frozenT = -1
 
   function scratch(w: number, h: number): CanvasRenderingContext2D {
     const key = `${w}x${h}`
@@ -151,6 +155,16 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
     }
 
     const effects = activeEffects(input.effects, t)
+    const freezing = effects.find((e) => EFFECTS[e.fx].freeze)
+    if (!freezing) {
+      frozenId = -1
+    } else if (frozenId !== freezing.id || t <= frozenT) {
+      frozen.drawImage(base.canvas, 0, 0)
+      frozenId = freezing.id
+      frozenT = t
+    } else {
+      base.drawImage(frozen.canvas, 0, 0)
+    }
     let found: Head | null = null
     let masked = false
     if (effects.some((e) => EFFECTS[e.fx].person) && getSegmenter()) {
@@ -163,11 +177,12 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
 
     let zoom = 1
     let headAt = 0.4
+    let dx = 0
     for (const effect of effects) {
       const camera = EFFECTS[effect.fx].camera?.(t - effect.start, effect.end - effect.start)
-      if (camera && camera.zoom > zoom) ({ zoom, headAt } = camera)
+      if (camera && camera.zoom > zoom) ({ zoom, headAt, dx = 0 } = camera)
     }
-    const view = cameraRect(zoom, headAt, rawHead, width, height)
+    const view = cameraRect(zoom, headAt, rawHead, width, height, dx)
     ctx.drawImage(base.canvas, view.x, view.y, view.w, view.h, 0, 0, width, height)
     const head: Head = {
       x: (rawHead.x - view.x) * view.zoom,
