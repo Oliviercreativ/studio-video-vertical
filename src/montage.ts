@@ -36,6 +36,22 @@ export interface MontageTitle {
   style: TitleStyle
 }
 
+/** Un sous-titre : une courte phrase affichée entre deux instants de la ligne de temps. */
+export interface MontageCaption {
+  id: number
+  text: string
+  start: number
+  end: number
+}
+
+/** Apparence commune à tous les sous-titres. */
+export interface CaptionLook {
+  position: TitlePosition
+  style: TitleStyle
+}
+
+export const DEFAULT_CAPTION_LOOK: CaptionLook = { position: 'bas', style: 'contour' }
+
 type Timed = { from: number; to: number }
 
 export function clipDuration(clip: Timed): number {
@@ -112,13 +128,15 @@ export function drawSource(
 
 export function drawTitles(
   ctx: CanvasRenderingContext2D,
-  titles: MontageTitle[],
+  titles: Pick<MontageTitle, 'text' | 'start' | 'end' | 'position' | 'style'>[],
   t: number,
   width: number,
   height: number,
+  /** Corps du texte et largeur maximale, en part de la largeur de l'image. */
+  scale = { size: 0.072, max: 0.68 },
 ): void {
-  const size = Math.round(width * 0.072)
-  const max = width * 0.68
+  const size = Math.round(width * scale.size)
+  const max = width * scale.max
   const lineHeight = size * 1.34
   ctx.save()
   ctx.font = `${size}px MontageBold, Inter, sans-serif`
@@ -153,4 +171,17 @@ export function drawTitles(
     }
   }
   ctx.restore()
+}
+
+/** Les sous-titres : même dessin que les titres, en plus petit et plus large. */
+export function drawCaptions(
+  ctx: CanvasRenderingContext2D,
+  captions: MontageCaption[],
+  look: CaptionLook,
+  t: number,
+  width: number,
+  height: number,
+): void {
+  const visible = captions.filter((c) => t >= c.start && t < c.end).map((c) => ({ ...c, ...look }))
+  if (visible.length) drawTitles(ctx, visible, t, width, height, { size: 0.058, max: 0.84 })
 }

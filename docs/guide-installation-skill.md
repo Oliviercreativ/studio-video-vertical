@@ -12,12 +12,13 @@ Le Studio se récupère en une phrase dans l'onglet **Code**. Collez ce prompt :
 
 ```text
 Télécharge le dépôt https://github.com/Oliviercreativ/studio-video-vertical dans un nouveau dossier.
-Lis le README, puis lance `npm install` et `npm run build`.
-Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ».
+Lis le README. Avant de construire, demande-moi si je veux les sous-titres automatiques (le Studio passe d'environ 17 Mo à environ 150 Mo).
+Lance `npm install`, puis `npm run build` (ou `npm run build:sous-titres` si j'ai dit oui).
+Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ». Les gros fichiers se publient en plusieurs envois.
 Ne modifie pas le code. Donne-moi le lien quand c'est prêt.
 ```
 
-Il faut Node.js sur l'ordinateur ; Claude peut l'installer si vous le lui demandez. Le [README](../README.md#obtenir-le-studio-avec-un-prompt) donne aussi un second prompt, qui construit une version simple de zéro, pour un atelier.
+Claude vous demande d'abord si vous voulez les **sous-titres automatiques** (un Studio plus lourd, qui écoute votre voix). Il faut Node.js sur l'ordinateur ; Claude peut l'installer si vous le lui demandez. Le [README](../README.md#obtenir-le-studio-avec-un-prompt) donne aussi un second prompt, qui construit une version simple de zéro, pour un atelier.
 
 ## Ce qu'il faut avant
 

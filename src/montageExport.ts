@@ -9,6 +9,8 @@ import {
   MONTAGE_HEIGHT,
   MONTAGE_WIDTH,
   timelineDuration,
+  type CaptionLook,
+  type MontageCaption,
   type MontageClip,
   type MontageTitle,
 } from './montage'
@@ -20,6 +22,8 @@ const SAMPLE_RATE = 48_000
 export interface ExportInput {
   clips: MontageClip[]
   titles: MontageTitle[]
+  captions: MontageCaption[]
+  captionLook: CaptionLook
   effects: MontageEffect[]
   segmenter: Segmenter | null
   signal: AbortSignal
@@ -63,9 +67,10 @@ async function mixAudio(
   seconds: number,
   signal: AbortSignal,
   warnings: string[],
+  format = { channels: 2, sampleRate: SAMPLE_RATE },
 ): Promise<AudioBuffer | null> {
   if (!media.some((m) => m.audio)) return null
-  const context = new OfflineAudioContext(2, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE)
+  const context = new OfflineAudioContext(format.channels, Math.ceil(seconds * format.sampleRate), format.sampleRate)
   let start = 0
   for (const { clip, audio, base } of media) {
     if (audio && (await audio.canDecode())) {
@@ -101,6 +106,21 @@ async function mixAudio(
     start += clipDuration(clip)
   }
   return context.startRendering()
+}
+
+/** Fréquence attendue par Whisper. */
+export const SPEECH_RATE = 16_000
+
+/**
+ * Le son du montage, tel qu'il sera entendu, en mono à 16 kHz : c'est ce que la reconnaissance de la parole lit.
+ * Renvoie `null` si aucun plan n'a de son.
+ */
+export async function speechAudio(clips: MontageClip[], signal: AbortSignal): Promise<Float32Array | null> {
+  const mb = await import('mediabunny')
+  const media: Media[] = []
+  for (const clip of clips) media.push(await openMedia(mb, clip))
+  const sound = await mixAudio(mb, media, timelineDuration(clips), signal, [], { channels: 1, sampleRate: SPEECH_RATE })
+  return sound ? sound.getChannelData(0) : null
 }
 
 export async function exportMontage(input: ExportInput): Promise<ExportResult> {
@@ -170,6 +190,8 @@ export async function exportMontage(input: ExportInput): Promise<ExportResult> {
           t: i / MONTAGE_FPS,
           effects: input.effects,
           titles: input.titles,
+          captions: input.captions,
+          captionLook: input.captionLook,
         })
         await videoOut.add(i / MONTAGE_FPS, 1 / MONTAGE_FPS)
         if (i % 6 === 0) onProgress(i / frames, `Image ${i + 1} sur ${frames}`)

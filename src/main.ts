@@ -3,22 +3,26 @@
  * Le dessin, les effets, le détourage et l'export sont dans les modules montage*.ts voisins.
  */
 
+import { captionsFromText, captionsFromWords } from './captions'
 import {
   clipAt,
   clipDuration,
   clipStart,
+  DEFAULT_CAPTION_LOOK,
   drawSource,
   formatTimecode,
   MONTAGE_MAX_SECONDS,
   timelineDuration,
+  type CaptionLook,
   type ClipFit,
+  type MontageCaption,
   type MontageClip,
   type MontageTitle,
   type TitlePosition,
   type TitleStyle,
 } from './montage'
 import { EFFECT_GROUPS, EFFECTS, type EffectId, type MontageEffect } from './montageEffects'
-import { exportMontage, type ExportResult } from './montageExport'
+import { exportMontage, speechAudio, type ExportResult } from './montageExport'
 import { createRenderer, loadMontageFonts, loadSegmenter, type Segmenter } from './montageRender'
 
 interface Downloads {
@@ -35,6 +39,8 @@ type SegmenterState = 'idle' | 'loading' | 'ready' | 'failed'
 const state = {
   clips: [] as MontageClip[],
   titles: [] as MontageTitle[],
+  captions: [] as MontageCaption[],
+  captionLook: { ...DEFAULT_CAPTION_LOOK } as CaptionLook,
   effects: [] as MontageEffect[],
   sel: null as number | null,
   t: 0,
@@ -197,6 +203,8 @@ function render(): void {
     t: state.t,
     effects: state.effects,
     titles: state.titles,
+    captions: state.captions,
+    captionLook: state.captionLook,
   })
   if (!state.safe) return
   const ctx = preview.getContext('2d')
@@ -352,6 +360,8 @@ function release(clip: MontageClip): void {
 interface Snapshot {
   clips: { clip: MontageClip; from: number; to: number; fit: ClipFit }[]
   titles: MontageTitle[]
+  captions: MontageCaption[]
+  captionLook: CaptionLook
   effects: MontageEffect[]
   sel: number | null
 }
@@ -367,6 +377,8 @@ let lastAt = 0
 const snapshot = (): Snapshot => ({
   clips: state.clips.map((clip) => ({ clip, from: clip.from, to: clip.to, fit: clip.fit })),
   titles: structuredClone(state.titles),
+  captions: structuredClone(state.captions),
+  captionLook: { ...state.captionLook },
   effects: structuredClone(state.effects),
   sel: state.sel,
 })
@@ -413,6 +425,8 @@ function restore(snap: Snapshot): void {
     return clip
   })
   state.titles = structuredClone(snap.titles)
+  state.captions = structuredClone(snap.captions)
+  state.captionLook = { ...snap.captionLook }
   state.effects = structuredClone(snap.effects)
   state.sel = state.clips.some((c) => c.id === snap.sel) ? snap.sel : (state.clips[0]?.id ?? null)
   lastKey = ''
@@ -447,6 +461,7 @@ async function addFiles(files: File[]): Promise<void> {
         future.length = 0
         state.clips = []
         state.titles = []
+        state.captions = []
         state.sample = false
         state.t = 0
         collect()
@@ -713,6 +728,178 @@ function addTitle(): void {
   seek(state.titles[state.titles.length - 1]!.start)
 }
 
+// ---------- sous-titres ----------
+
+const byStart = (a: { start: number }, b: { start: number }): number => a.start - b.start
+
+function renderCaptions(): void {
+  const look = $('captionLook')
+  if (!state.captions.length) look.replaceChildren()
+  else {
+    const choice = <T extends string>(key: keyof CaptionLook, label: string, options: [T, string][]): HTMLSelectElement => {
+      const select = h(
+        'select',
+        {
+          'aria-label': label,
+          onchange: (e: Event) => {
+            checkpoint('caption-look')
+            ;(state.captionLook as unknown as Record<string, string>)[key] = (e.target as HTMLSelectElement).value
+            render()
+          },
+        },
+        ...options.map(([value, textContent]) => h('option', { value, textContent })),
+      )
+      select.value = state.captionLook[key]
+      return select
+    }
+    look.replaceChildren(
+      choice<TitlePosition>('position', 'Position des sous-titres', [['haut', 'En haut'], ['milieu', 'Au milieu'], ['bas', 'En bas']]),
+      choice<TitleStyle>('style', 'Style des sous-titres', [['contour', 'Contour'], ['bandeau', 'Bandeau'], ['etiquette', 'Étiquette']]),
+      h(
+        'button',
+        {
+          className: 'small icon',
+          title: 'Effacer tous les sous-titres',
+          'aria-label': 'Effacer tous les sous-titres',
+          onclick: () => {
+            checkpoint()
+            state.captions = []
+            captionNote('')
+            renderCaptions()
+            renderFrise()
+            render()
+          },
+        },
+        icon('trash'),
+      ),
+    )
+  }
+  $('captionList').replaceChildren(
+    ...state.captions.map((caption) =>
+      h(
+        'div',
+        { className: 'card' },
+        h('textarea', {
+          rows: 2,
+          value: caption.text,
+          'aria-label': 'Texte du sous-titre',
+          onfocus: () => showItem(caption),
+          oninput: (e: Event) => {
+            checkpoint(`caption-${caption.id}-text`)
+            caption.text = (e.target as HTMLTextAreaElement).value
+            showItem(caption)
+            renderFrise()
+          },
+        }),
+        h(
+          'div',
+          { className: 'row' },
+          numberField('De ', caption, 'start', () => {
+            state.captions.sort(byStart)
+            renderCaptions()
+            renderFrise()
+            seek(caption.start)
+          }),
+          numberField('à ', caption, 'end', () => {
+            renderCaptions()
+            renderFrise()
+            showItem(caption)
+          }),
+          h(
+            'button',
+            {
+              className: 'small icon',
+              title: 'Supprimer le sous-titre',
+              'aria-label': 'Supprimer le sous-titre',
+              onclick: () => {
+                checkpoint()
+                state.captions = state.captions.filter((c) => c.id !== caption.id)
+                renderCaptions()
+                renderFrise()
+                render()
+              },
+            },
+            icon('trash'),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
+const captionNote = (text: string): void => {
+  $('captionNote').textContent = text
+}
+
+function addCaption(): void {
+  checkpoint()
+  const caption = { id: nextId++, text: 'Votre sous-titre', ...placement(2) }
+  state.captions.push(caption)
+  state.captions.sort(byStart)
+  renderCaptions()
+  renderFrise()
+  seek(caption.start)
+}
+
+/** Remplace les sous-titres par ceux-ci (l'ancien jeu reste atteignable avec « Annuler »). */
+function setCaptions(found: ReturnType<typeof captionsFromText>): void {
+  checkpoint()
+  state.captions = found.map((c) => ({ id: nextId++, ...c }))
+  renderCaptions()
+  renderFrise()
+  seek(state.captions[0]?.start ?? state.t)
+}
+
+function pasteCaptions(): void {
+  const found = captionsFromText($<HTMLTextAreaElement>('pasteText').value, total())
+  if (!found.length) {
+    captionNote('Collez d’abord un texte.')
+    return
+  }
+  setCaptions(found)
+  captionNote(`${found.length} sous-titres répartis au prorata de leur longueur. Ajustez les temps pour les caler sur la voix.`)
+}
+
+/** Reconnaissance de la parole (Whisper) : seulement si le Studio est construit avec `--sous-titres`. */
+async function generateCaptions(): Promise<void> {
+  // Le bloc entier disparaît du build sans l'option : le moteur Whisper n'est alors même pas emballé.
+  if (__SOUS_TITRES__) {
+    pause()
+    const abort = new AbortController()
+    const bar = h('progress', { max: 1, value: 0 })
+    const status = h('p', { role: 'status', textContent: 'Lecture du son…' })
+    const stop = h('button', { textContent: 'Annuler', onclick: () => abort.abort() })
+    $('dialog').replaceChildren(h('b', { textContent: 'Écoute en cours. Gardez cette page ouverte.' }), bar, status, stop)
+    $('overlay').hidden = false
+    stop.focus()
+    try {
+      const audio = await speechAudio(state.clips, abort.signal)
+      if (!audio) throw new Error('Aucun plan n’a de son : il n’y a rien à écouter.')
+      const { transcribeWords } = await import('./transcribe')
+      const words = await transcribeWords(audio, abort.signal, (ratio, label) => {
+        bar.value = ratio
+        if (!abort.signal.aborted) status.textContent = label
+      })
+      const found = captionsFromWords(words, total())
+      if (!found.length) throw new Error('Aucune parole reconnue. Collez votre texte ou ajoutez les sous-titres à la main.')
+      closeDialog()
+      setCaptions(found)
+      captionNote(`${found.length} sous-titres créés. Relisez-les : la reconnaissance se trompe parfois. Ctrl+Z rend les précédents.`)
+    } catch (e) {
+      if (abort.signal.aborted) {
+        closeDialog()
+        return
+      }
+      console.error(e)
+      $('dialog').replaceChildren(
+        h('b', { textContent: 'L’écoute a échoué' }),
+        h('p', { textContent: (e as Error).message }),
+        h('button', { textContent: 'Fermer', onclick: closeDialog }),
+      )
+    }
+  }
+}
+
 function addEffect(fx: EffectId): void {
   const def = EFFECTS[fx]
   pause()
@@ -822,6 +1009,7 @@ function renderFrise(): void {
         : [],
     )
   $('titleTrack').replaceChildren(...bars(state.titles, (i) => state.titles[i]!.text, 'bar'))
+  $('captionTrack').replaceChildren(...bars(state.captions, (i) => state.captions[i]!.text, 'bar capbar'))
   $('effectTrack').replaceChildren(...bars(state.effects, (i) => EFFECTS[state.effects[i]!.fx].label, 'bar fxbar'))
   updateHead()
 }
@@ -830,12 +1018,16 @@ function refresh(): void {
   renderClips()
   renderInspector()
   renderTitles()
+  renderCaptions()
   renderEffects()
   renderFrise()
   const empty = !state.clips.length
   $<HTMLButtonElement>('exportBtn').disabled = empty
   $<HTMLButtonElement>('playBtn').disabled = empty
   $<HTMLButtonElement>('addTitle').disabled = empty
+  $<HTMLButtonElement>('addCaption').disabled = empty
+  $<HTMLButtonElement>('genCaptions').disabled = empty
+  $<HTMLButtonElement>('pasteBtn').disabled = empty
   document.querySelectorAll<HTMLButtonElement>('button.fx').forEach((b) => (b.disabled = empty))
   seek(state.t)
 }
@@ -903,6 +1095,8 @@ async function exportVideo(): Promise<void> {
     const result = await exportMontage({
       clips: state.clips,
       titles: state.titles,
+      captions: state.captions,
+      captionLook: state.captionLook,
       effects: state.effects,
       segmenter,
       signal: abort.signal,
@@ -966,6 +1160,13 @@ $<HTMLInputElement>('safe').onchange = (e) => {
   render()
 }
 $('addTitle').onclick = addTitle
+$('addCaption').onclick = addCaption
+$('pasteBtn').onclick = pasteCaptions
+$('genCaptions').hidden = !__SOUS_TITRES__
+if (__SOUS_TITRES__) {
+  document.querySelector('.credit p')?.append(' Sous-titres : Whisper (OpenAI), Transformers.js (Hugging Face, Apache 2.0) et ONNX Runtime Web (MIT).')
+}
+if (__SOUS_TITRES__) $('genCaptions').onclick = () => void generateCaptions()
 
 function seekFromPointer(e: PointerEvent): void {
   const box = $('frise').getBoundingClientRect()

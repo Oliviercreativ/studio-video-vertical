@@ -58,9 +58,14 @@ footer{border-top:1px solid var(--line);padding:10px 16px}
 #track{display:flex;height:44px;gap:2px}
 .block{min-width:0;overflow:hidden;white-space:nowrap;border-radius:4px;background:var(--panel);border:1px solid var(--line);font-size:11px;padding:3px 6px}
 .block[aria-current=true]{border-color:var(--accent-hi)}
-#titleTrack,#effectTrack{position:relative;height:18px;margin-top:4px}
+#titleTrack,#captionTrack,#effectTrack{position:relative;height:18px;margin-top:4px}
 .bar{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px;font-size:11px;color:#fff;padding:0 4px;overflow:hidden;white-space:nowrap}
 .bar.fxbar{background:var(--fx)}
+.bar.capbar{background:#2b6f80}
+#captionNote{min-height:1.4em}
+#pasteBox summary{cursor:pointer;color:var(--muted);font-size:12px}
+#pasteBox{display:flex;flex-direction:column;gap:6px}
+#pasteBox[open] summary{margin-bottom:2px}
 #head{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--accent-hi);pointer-events:none}
 #notice{color:var(--warn);font-size:13px}
 #segNote{text-align:center;color:var(--muted);font-size:13px;min-height:1.4em}
@@ -116,6 +121,19 @@ progress{width:100%;accent-color:var(--accent-hi)}
     <h2 style="margin-top:12px">Titres</h2>
     <button id="addTitle">Ajouter un titre ici</button>
     <div id="titleList" class="side" style="padding:0;overflow:visible"></div>
+    <h2 style="margin-top:12px">Sous-titres</h2>
+    <div class="row">
+      <button id="genCaptions" hidden>Générer avec l'écoute</button>
+      <button id="addCaption">Ajouter ici</button>
+    </div>
+    <p id="captionNote" class="muted" role="status"></p>
+    <details id="pasteBox">
+      <summary>Coller un texte à répartir</summary>
+      <textarea id="pasteText" rows="4" aria-label="Texte à répartir en sous-titres" placeholder="Collez votre texte : il est découpé en sous-titres et réparti sur toute la vidéo."></textarea>
+      <button id="pasteBtn">Répartir sur la vidéo</button>
+    </details>
+    <div id="captionLook" class="row"></div>
+    <div id="captionList" class="side" style="padding:0;overflow:visible"></div>
     <details class="credit"><summary>Crédits et licences</summary><p>Effets : sélection du skill « effects » de Vibha Ramprakash (licence MIT), réécrite pour le navigateur. Détourage : MediaPipe (Apache 2.0). Export : Mediabunny (MPL-2.0).</p><pre>Licences des éléments embarqués dans le Studio vidéo vertical
 
 1. Effets vidéo (src/montageEffects.ts, dans app.js)
@@ -154,7 +172,7 @@ progress{width:100%;accent-color:var(--accent-hi)}
   </section>
 </main>
 <footer>
-  <div id="frise"><div id="track"></div><div id="titleTrack"></div><div id="effectTrack"></div><div id="head"></div></div>
+  <div id="frise"><div id="track"></div><div id="titleTrack"></div><div id="captionTrack"></div><div id="effectTrack"></div><div id="head"></div></div>
 </footer>
 <div id="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-label="Export"></div></div>
 <script type="module" src="app.js"></script>

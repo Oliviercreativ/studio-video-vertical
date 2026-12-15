@@ -3,7 +3,15 @@
  * Le même code sert à l'aperçu et à l'export.
  */
 
-import { drawSource, drawTitles, type ClipFit, type MontageTitle } from './montage'
+import {
+  drawCaptions,
+  drawSource,
+  drawTitles,
+  type CaptionLook,
+  type ClipFit,
+  type MontageCaption,
+  type MontageTitle,
+} from './montage'
 import { activeEffects, clamp, EFFECTS, type FxFrame, type Head, type MontageEffect } from './montageEffects'
 
 /** Taille envoyée au détourage : petite, au format 9:16. */
@@ -29,6 +37,8 @@ export interface RenderInput {
   t: number
   effects: MontageEffect[]
   titles: MontageTitle[]
+  captions: MontageCaption[]
+  captionLook: CaptionLook
 }
 
 /** Position par défaut quand personne n'est détecté. */
@@ -242,6 +252,7 @@ export function createRenderer(canvas: HTMLCanvasElement, getSegmenter: () => Se
     }
 
     drawTitles(ctx, input.titles, t, width, height)
+    drawCaptions(ctx, input.captions, input.captionLook, t, width, height)
   }
 
   return { render }

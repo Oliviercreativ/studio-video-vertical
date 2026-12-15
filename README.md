@@ -4,6 +4,7 @@ Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé p
 
 - Importez des vidéos et des photos, coupez-les, remettez-les dans l'ordre.
 - Ajoutez des titres et **40 effets** : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, widgets en verre, tier list, etc.
+- Ajoutez des **sous-titres** : écrits à la main, répartis depuis un texte collé, ou (en option) reconnus automatiquement par Whisper dans le navigateur, puis corrigés ligne par ligne.
 - Exportez un **MP4 H.264 en 1080×1920, 30 images/s, avec le son** (3 minutes maximum).
 - Les fichiers restent sur l'appareil : rien n'est envoyé sur un serveur.
 
@@ -28,18 +29,35 @@ Le Studio ne peut pas charger un skill tout seul : ses effets sont écrits en ca
 
 Cette seconde étape demande **ffmpeg** et **Python 3.10 ou plus** sur l'ordinateur, et ajoute un deuxième encodage. Tout est expliqué dans le [guide d'installation du skill](docs/guide-installation-skill.md).
 
+## Les sous-titres
+
+Section **Sous-titres** du panneau de droite. Un sous-titre est une courte phrase affichée entre deux instants, avec un style commun à tous (position en haut, au milieu ou en bas ; contour, bandeau ou étiquette). Chacun se corrige : texte, début, fin, suppression. Tout est annulable (Ctrl+Z).
+
+Trois façons d'en créer :
+
+| Façon | Ce qu'il faut | Résultat |
+|---|---|---|
+| **Ajouter ici** | rien | un sous-titre vide à l'endroit de la tête de lecture |
+| **Coller un texte à répartir** | rien | le texte est découpé en phrases courtes, réparties au prorata de leur longueur sur toute la vidéo : il reste à caler les temps |
+| **Générer avec l'écoute** | Studio construit avec `--sous-titres` | Whisper « base » écoute le son du montage et date chaque mot : les sous-titres tombent à peu près au bon moment |
+
+L'écoute tourne dans un Worker (la page reste fluide), 100 % sur l'appareil, en français. Comptez environ **45 secondes de calcul par minute de son** et 10 à 20 secondes de chargement du modèle avant de commencer. Elle se trompe sur les noms propres et les mots rares (« Conflans » devient « conflants ») et peut inventer du texte sur de la musique : **relisez toujours**.
+
+C'est une option parce qu'elle alourdit beaucoup le Studio : modèle (79 Mo, emballé en JavaScript, soit environ 104 Mo) et moteur ONNX (27 Mo). Sans l'option, le bouton « Générer avec l'écoute » n'apparaît pas et rien de tout cela n'est embarqué.
+
 ## Obtenir le Studio avec un prompt
 
 Deux prompts à coller dans l'onglet **Code** de Claude desktop, selon ce que vous voulez.
 
 ### Prompt « installe » : le Studio complet, identique pour tout le monde
 
-Claude récupère ce dépôt, le construit et le publie comme artefact. Le code reste celui du dépôt : vous obtenez les 40 effets testés.
+Claude récupère ce dépôt, le construit et le publie comme artefact. Le code reste celui du dépôt : vous obtenez les 40 effets testés. Claude vous pose d'abord une question : voulez-vous les **sous-titres automatiques** ? Si oui, le Studio est plus lourd (environ 150 Mo) et plus long à publier, mais il écoute votre voix et propose les sous-titres.
 
 ```text
 Télécharge le dépôt https://github.com/Oliviercreativ/studio-video-vertical dans un nouveau dossier.
-Lis le README, puis lance `npm install` et `npm run build`.
-Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ».
+Lis le README. Avant de construire, demande-moi si je veux les sous-titres automatiques (le Studio passe d'environ 17 Mo à environ 150 Mo).
+Lance `npm install`, puis `npm run build` (ou `npm run build:sous-titres` si j'ai dit oui).
+Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ». Les gros fichiers se publient en plusieurs envois.
 Ne modifie pas le code. Donne-moi le lien quand c'est prêt.
 ```
 
@@ -68,6 +86,8 @@ npm run build
 npm run serve
 ```
 
+Pour ajouter les sous-titres automatiques, remplacez la deuxième commande par `npm run build:sous-titres`. Elle télécharge le modèle Whisper « base » (79 Mo, depuis Hugging Face, une version précise vérifiée par empreinte) dans `.cache/`, puis l'emballe dans `dist/`. La variable `WHISPER_MIRROR` permet de lui indiquer une copie locale du modèle.
+
 Puis ouvrir http://127.0.0.1:8766 dans Chrome. Les autres navigateurs n'ont pas été testés ; l'export utilise WebCodecs.
 
 `npm run typecheck` vérifie les types (mode strict).
@@ -76,7 +96,8 @@ Puis ouvrir http://127.0.0.1:8766 dans Chrome. Les autres navigateurs n'ont pas 
 
 Le contenu de `dist/` (après `npm run build`) peut être publié tel quel comme artefact à plusieurs fichiers. Trois points à connaître :
 
-- Les artefacts ne servent pas les fichiers `.tflite` : le modèle de détourage est donc embarqué en base64 dans `src/modelData.ts` et chargé à la demande.
+- Les artefacts ne servent pas les fichiers `.tflite` ni `.onnx` : le modèle de détourage est donc embarqué en base64 dans `src/modelData.ts`, et le modèle Whisper est découpé en modules JavaScript base64 (`dist/whisper-model/`), chargés seulement quand on lance l'écoute. Mesuré dans un artefact : 40 Mo de modèle se chargent en environ 6 secondes et se reconstituent à l'identique.
+- Un fichier fait au plus 32 Mo et un envoi au plus 64 Mo : un build avec sous-titres (environ 150 Mo) se publie en plusieurs envois successifs.
 - Le bouton « Télécharger le MP4 » passe par la capacité `downloads` de l'artefact (`window.claude.use('downloads')`). Hors artefact, c'est un lien de téléchargement classique.
 - La page doit rester autorisée à exécuter du WebAssembly (`'wasm-unsafe-eval'`) : `scripts/serve.py` reproduit une politique de sécurité proche pour tester.
 
@@ -94,19 +115,24 @@ Tout est dans `src/montageEffects.ts`. L'interface se met à jour toute seule à
 | Chemin | Rôle |
 |---|---|
 | `src/main.ts` | Interface : plans, titres, effets, ligne de temps, aperçu, export |
-| `src/montage.ts` | Types et calculs de la ligne de temps, dessin des plans et des titres |
+| `src/montage.ts` | Types et calculs de la ligne de temps, dessin des plans, des titres et des sous-titres |
+| `src/captions.ts` | Découpage des mots (ou d'un texte collé) en sous-titres, sans dépendance au navigateur |
+| `src/transcribe.ts` | Côté page : lance l'écoute dans un Worker, avec repli dans la page |
+| `src/whisperCore.ts`, `src/whisperWorker.ts` | Whisper « base » (Transformers.js) et son Worker : option `--sous-titres` |
 | `src/montageEffects.ts` | Catalogue des 40 effets |
 | `src/montageRender.ts` | Composition d'une image : détourage, caméra, effets, titres |
 | `src/montageExport.ts` | Export MP4 avec Mediabunny (image et son) |
 | `src/modelData.ts` | Modèle de détourage embarqué (base64) |
 | `public/` | Page HTML, polices, licences : copiés tels quels dans `dist/` |
-| `scripts/` | Construction (`build.mjs`) et serveur de test (`serve.py`) |
+| `scripts/` | Construction (`build.mjs`), téléchargement et emballage du modèle (`fetch-whisper.mjs`, `pack-whisper.mjs`), serveur de test (`serve.py`) |
 | `docs/` | Guide d'installation du skill `effects` |
 
 ## Limites connues
 
 - « Pause et flèche » fige l'image au premier instant où elle est affichée : à l'export c'est exact, dans l'aperçu c'est approximatif si vous déplacez la tête de lecture.
 - Il n'y a pas de détecteur de visage : la tête est estimée à partir du haut de la silhouette, donc certains placements peuvent être légèrement décalés.
+- L'écoute (Whisper) ne parle que français, calcule sur un seul fil (pas d'isolation entre origines dans un artefact) et ne dit pas qui parle. Elle n'existe que dans un Studio construit avec `--sous-titres`.
+- Les sous-titres n'ont pas de surlignage mot à mot, et leur style est commun à tous.
 - Testé avec Chrome. Pas testé sur Safari ni sur téléphone.
 - Les textes par défaut sont en français et parlent de Conflans-Sainte-Honorine : chaque effet permet de les changer.
 
@@ -115,7 +141,8 @@ Tout est dans `src/montageEffects.ts`. L'interface se met à jour toute seule à
 - Ce code : licence MIT (`LICENSE`).
 - Effets : portages d'une sélection du skill [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) de Vibha Ramprakash, licence MIT. La mention reste en tête de `src/montageEffects.ts`.
 - [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) pour l'encodage MP4, utilisé tel quel comme dépendance.
+- Sous-titres automatiques (option) : [Whisper](https://github.com/openai/whisper) d'OpenAI (modèle « base », Apache 2.0 ; code MIT) dans sa version ONNX quantifiée [Xenova/whisper-base](https://huggingface.co/Xenova/whisper-base), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) et [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
 - [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) et son modèle Selfie Segmenter (Apache 2.0).
 - Polices : Archivo Black et Instrument Serif (SIL OFL 1.1), Permanent Marker (Apache 2.0).
 
-Le détail des licences est dans `public/LICENSES.txt`.
+Le détail des licences est dans `public/LICENSES.txt` ; un build avec sous-titres y ajoute `scripts/licences-sous-titres.txt`.

@@ -8,9 +8,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "build": "node scripts/build.mjs",
+    "build:sous-titres": "node scripts/build.mjs --sous-titres",
     "serve": "python3 scripts/serve.py"
   },
   "dependencies": {
+    "@huggingface/transformers": "4.3.2",
     "@mediapipe/tasks-vision": "1.4.0",
     "mediabunny": "1.66.4"
   },
