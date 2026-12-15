@@ -28,6 +28,36 @@ Le Studio ne peut pas charger un skill tout seul : ses effets sont écrits en ca
 
 Cette seconde étape demande **ffmpeg** et **Python 3.10 ou plus** sur l'ordinateur, et ajoute un deuxième encodage. Tout est expliqué dans le [guide d'installation du skill](docs/guide-installation-skill.md).
 
+## Obtenir le Studio avec un prompt
+
+Deux prompts à coller dans l'onglet **Code** de Claude desktop, selon ce que vous voulez.
+
+### Prompt « installe » : le Studio complet, identique pour tout le monde
+
+Claude récupère ce dépôt, le construit et le publie comme artefact. Le code reste celui du dépôt : vous obtenez les 40 effets testés.
+
+```text
+Télécharge le dépôt https://github.com/Oliviercreativ/studio-video-vertical dans un nouveau dossier.
+Lis le README, puis lance `npm install` et `npm run build`.
+Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ».
+Ne modifie pas le code. Donne-moi le lien quand c'est prêt.
+```
+
+Il faut Node.js sur l'ordinateur (Claude peut l'installer si vous le lui demandez) et un Claude qui peut lancer des commandes et publier un artefact, donc l'onglet Code de Claude desktop. Le chat claude.ai simple ne suffit pas.
+
+### Prompt « crée-le » : une version simple, construite sous vos yeux
+
+Pour un atelier : Claude écrit un studio de zéro, étape par étape. Le résultat est **plus simple que ce dépôt et différent à chaque fois** (quelques effets, pas les 40). Ce prompt est une démonstration, pas une copie du Studio.
+
+```text
+Crée-moi un studio de montage vidéo vertical (9:16) sous forme d'artefact.
+Je charge une vidéo, je la découpe, j'ajoute des sous-titres et quelques effets (zoom, texte derrière moi), puis j'exporte un MP4 1080×1920.
+Tout reste dans le navigateur, sans envoi de fichier.
+Commence simple, montre-moi le résultat, puis on ajoute les effets un par un.
+```
+
+Pour passer ensuite de cette version simple aux 40 effets, utilisez le prompt « installe ».
+
 ## Essayer en local
 
 Il faut Node.js (testé avec la version 24) et Python 3 pour le petit serveur de test.

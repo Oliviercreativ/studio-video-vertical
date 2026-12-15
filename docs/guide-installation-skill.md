@@ -6,6 +6,19 @@ Deux outils vont ensemble :
 - **Le Studio vidéo vertical** (ce dépôt) : montage simple dans le navigateur, 40 effets, export MP4.
 - **Le skill effects** (ce guide) : les 51 effets d'origine, rendus par Claude sur votre ordinateur. Le skill n'est pas copié dans ce dépôt : il vient de son dépôt d'origine, https://github.com/Vibha-Ramprakash/claude-video-effects
 
+## Avant tout : avoir le Studio
+
+Le Studio se récupère en une phrase dans l'onglet **Code**. Collez ce prompt :
+
+```text
+Télécharge le dépôt https://github.com/Oliviercreativ/studio-video-vertical dans un nouveau dossier.
+Lis le README, puis lance `npm install` et `npm run build`.
+Publie le contenu du dossier `dist/` comme artefact à plusieurs fichiers (index.html obligatoire), titre « Studio vidéo vertical ».
+Ne modifie pas le code. Donne-moi le lien quand c'est prêt.
+```
+
+Il faut Node.js sur l'ordinateur ; Claude peut l'installer si vous le lui demandez. Le [README](../README.md#obtenir-le-studio-avec-un-prompt) donne aussi un second prompt, qui construit une version simple de zéro, pour un atelier.
+
 ## Ce qu'il faut avant
 
 | | Mac | Windows |
