@@ -18,6 +18,9 @@ button{background:var(--panel);border:1px solid var(--line);border-radius:6px;pa
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 button.small{padding:3px 8px;font-size:12px}
 button:disabled{opacity:.4;cursor:default}
+button.icon{display:inline-flex;align-items:center;justify-content:center}
+button.icon svg{display:block}
+#playBtn svg{width:18px;height:18px}
 select,textarea,input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 textarea{width:100%;resize:vertical}
 input[type=range]{width:100%;accent-color:var(--accent-hi)}
@@ -27,6 +30,7 @@ h1{font-size:16px;font-weight:800;margin-right:auto}
 h2{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px}
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,270px) minmax(0,1fr) minmax(250px,320px)}
 .side{padding:12px 16px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px}
+.side>*{flex-shrink:0}
 #left{border-right:1px solid var(--line)}
 #right{border-left:1px solid var(--line)}
 .clip{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
@@ -95,7 +99,7 @@ progress{width:100%;accent-color:var(--accent-hi)}
     <div class="screen"><canvas id="preview" width="540" height="960"></canvas></div>
     <p id="segNote" role="status"></p>
     <div class="transport">
-      <button id="playBtn">Lire</button>
+      <button id="playBtn" class="icon" aria-label="Lire" title="Lire"></button>
       <span id="time"></span>
       <label class="muted"><input type="checkbox" id="safe" checked> Zone lisible sur les réseaux</label>
     </div>

@@ -82,6 +82,50 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return e
 }
 
+type IconName = 'play' | 'pause' | 'trash'
+
+/** Tracés des icônes (grille 24×24). `solid` : forme pleine, sinon simple trait. */
+const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
+  play: [{ d: 'M7 4.5v15l12-7.5z', solid: true }],
+  pause: [{ d: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', solid: true }],
+  trash: [
+    { d: 'M4 7h16' },
+    { d: 'M9 7V4.5h6V7' },
+    { d: 'M6 7l1 13h10l1-13' },
+    { d: 'M10 11v6M14 11v6' },
+  ],
+}
+
+/** Petite icône SVG qui prend la couleur du texte du bouton. Le bouton garde son `aria-label`. */
+function icon(name: IconName): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('width', '16')
+  svg.setAttribute('height', '16')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '2')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  for (const part of ICONS[name]) {
+    const path = document.createElementNS(ns, 'path')
+    path.setAttribute('d', part.d)
+    if (part.solid) path.setAttribute('fill', 'currentColor')
+    svg.append(path)
+  }
+  return svg
+}
+
+function setPlayButton(playing: boolean): void {
+  const btn = $('playBtn')
+  const label = playing ? 'Mettre en pause' : 'Lire'
+  btn.replaceChildren(icon(playing ? 'pause' : 'play'))
+  btn.setAttribute('aria-label', label)
+  btn.title = label
+}
+
 const once = (el: HTMLMediaElement, event: string): Promise<void> =>
   new Promise((ok, ko) => {
     const clean = () => {
@@ -208,7 +252,7 @@ function play(): void {
   if (state.t >= total() - 0.05) state.t = 0
   state.playing = true
   lastTick = performance.now()
-  $('playBtn').textContent = 'Pause'
+  setPlayButton(true)
   driveVideo()
   frame = requestAnimationFrame(tick)
 }
@@ -217,7 +261,7 @@ function pause(): void {
   state.playing = false
   cancelAnimationFrame(frame)
   activeVideo?.pause()
-  $('playBtn').textContent = 'Lire'
+  setPlayButton(false)
   render()
 }
 
@@ -369,7 +413,7 @@ function renderClips(): void {
           { className: 'tools', onclick: (e: Event) => e.stopPropagation() },
           h('button', { className: 'small', textContent: '↑', title: 'Monter', 'aria-label': 'Monter', disabled: i === 0, onclick: () => move(i, -1) }),
           h('button', { className: 'small', textContent: '↓', title: 'Descendre', 'aria-label': 'Descendre', disabled: i === state.clips.length - 1, onclick: () => move(i, 1) }),
-          h('button', { className: 'small', textContent: '✕', title: 'Retirer', 'aria-label': 'Retirer', onclick: () => remove(i) }),
+          h('button', { className: 'small icon', title: 'Retirer', 'aria-label': 'Retirer', onclick: () => remove(i) }, icon('trash')),
         ),
       ),
     ),
@@ -527,16 +571,21 @@ function renderTitles(): void {
           { className: 'row' },
           choice<TitlePosition>('position', 'Position', [['haut', 'En haut'], ['milieu', 'Au milieu'], ['bas', 'En bas']]),
           choice<TitleStyle>('style', 'Style', [['bandeau', 'Bandeau'], ['etiquette', 'Étiquette'], ['contour', 'Contour']]),
-          h('button', {
-            className: 'small',
-            textContent: 'Supprimer',
-            onclick: () => {
-              state.titles = state.titles.filter((t) => t.id !== title.id)
-              renderTitles()
-              renderFrise()
-              render()
+          h(
+            'button',
+            {
+              className: 'small icon',
+              title: 'Supprimer le titre',
+              'aria-label': 'Supprimer le titre',
+              onclick: () => {
+                state.titles = state.titles.filter((t) => t.id !== title.id)
+                renderTitles()
+                renderFrise()
+                render()
+              },
             },
-          }),
+            icon('trash'),
+          ),
         ),
       )
     }),
@@ -592,17 +641,21 @@ function renderEffects(): void {
           'div',
           { className: 'row between' },
           h('b', { textContent: def.label }),
-          h('button', {
-            className: 'small',
-            textContent: 'Retirer',
-            'aria-label': `Retirer l'effet ${def.label}`,
-            onclick: () => {
-              state.effects = state.effects.filter((e) => e.id !== effect.id)
-              renderEffects()
-              renderFrise()
-              render()
+          h(
+            'button',
+            {
+              className: 'small icon',
+              title: 'Retirer',
+              'aria-label': `Retirer l'effet ${def.label}`,
+              onclick: () => {
+                state.effects = state.effects.filter((e) => e.id !== effect.id)
+                renderEffects()
+                renderFrise()
+                render()
+              },
             },
-          }),
+            icon('trash'),
+          ),
         ),
         def.text
           ? h(
@@ -783,6 +836,7 @@ addEventListener('drop', (e) => {
   e.preventDefault()
   if ($('overlay').hidden) void addFiles([...(e.dataTransfer?.files ?? [])])
 })
+setPlayButton(false)
 $('playBtn').onclick = () => (state.playing ? pause() : play())
 $('exportBtn').onclick = () => void exportVideo()
 $<HTMLInputElement>('safe').onchange = (e) => {
