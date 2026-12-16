@@ -173,6 +173,16 @@ Pour le faire écrire par Claude, installez le skill [`studio-effets`](skills/st
 
 Pour un effet livré avec le Studio lui-même (les 40 du tableau « Les 40 effets du Studio »), tout est dans `src/montageEffects.ts` : ajoutez l'identifiant à `BuiltinEffectId`, écrivez une fonction `drawMonEffet(f: FxFrame)` et une entrée dans `CORE`.
 
+### Porter les effets d'un autre skill
+
+Installer un nouveau skill d'effets n'ajoute rien au Studio : un skill comme [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) travaille sur un fichier vidéo avec Python, alors que le Studio dessine dans le navigateur. Chaque effet doit être réécrit dans un pack. Avec le skill `studio-effets` installé, demandez à Claude :
+
+```text
+Porte les effets du skill <nom> dans mon Studio vidéo vertical. Montre-moi la liste des effets avant d'écrire.
+```
+
+Claude lit le skill, vérifie sa licence, vous dit quels effets passent tels quels, lesquels sont adaptés et lesquels sont impossibles, puis écrit un pack et publie deux petits fichiers. Les sons sont retirés, ce qui dépend d'un service en ligne n'est pas porté, et le rendu est proche de l'original, pas identique. Pour que d'autres reçoivent ces effets, il faut une licence qui l'autorise, puis une nouvelle version du dépôt.
+
 ## Structure
 
 | Chemin | Rôle |
