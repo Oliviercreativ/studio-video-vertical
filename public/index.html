@@ -20,6 +20,7 @@ button.small{padding:3px 8px;font-size:12px}
 button:disabled{opacity:.4;cursor:default}
 button.icon{display:inline-flex;align-items:center;justify-content:center}
 button.icon svg{display:block}
+#splitBtn{gap:6px}
 #playBtn svg,#undoBtn svg,#redoBtn svg{width:18px;height:18px}
 select,textarea,input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 textarea{width:100%;resize:vertical}
@@ -43,7 +44,6 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,270px) 
 .stage{display:flex;flex-direction:column;min-height:0;padding:12px;gap:10px}
 .screen{flex:1;min-height:0;position:relative}
 #preview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.transport{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center}
 #time{font-variant-numeric:tabular-nums;font-weight:600}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .row.between{justify-content:space-between}
@@ -54,12 +54,23 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,270px) 
 .card label{display:flex;flex-direction:column;gap:3px}
 .card .row label{flex-direction:row}
 footer{border-top:1px solid var(--line);padding:10px 16px}
+.tbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-bottom:8px}
+.tbar .grow{flex:1}
 #frise{position:relative;touch-action:none;cursor:pointer;user-select:none}
-#track{display:flex;height:44px;gap:2px}
-.block{min-width:0;overflow:hidden;white-space:nowrap;border-radius:4px;background:var(--panel);border:1px solid var(--line);font-size:11px;padding:3px 6px}
-.block[aria-current=true]{border-color:var(--accent-hi)}
-#titleTrack,#captionTrack,#effectTrack{position:relative;height:18px;margin-top:4px}
-.bar{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px;font-size:11px;color:#fff;padding:0 4px;overflow:hidden;white-space:nowrap}
+#frise:focus-visible{outline:1px solid var(--accent-hi);outline-offset:4px;border-radius:6px}
+#ruler{position:relative;height:20px}
+.tick{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);padding:3px 0 0 4px;font-size:11px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+/* Pellicule : une image toutes les quelques secondes, dans le plan. Hauteur = STRIP_HEIGHT (src/filmstrip.ts). */
+#track{display:flex;height:52px;border-radius:6px;overflow:hidden;background:var(--panel)}
+.block{position:relative;min-width:0;overflow:hidden;background:#0b0f11}
+.block canvas{display:block;width:100%}
+.block+.block::before{content:'';position:absolute;z-index:1;left:0;top:0;bottom:0;width:2px;background:var(--bg)}
+.block[aria-current=true]::after{content:'';position:absolute;z-index:2;inset:0;border:2px solid var(--accent-hi);border-radius:6px;pointer-events:none}
+/* Pistes : une ligne par sorte d'ajout, nommée à gauche. */
+.lane{position:relative;height:24px;margin-top:4px;background:var(--panel);border-radius:6px}
+.lname{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none}
+#titleTrack,#captionTrack,#effectTrack{position:absolute;inset:0}
+.bar{position:absolute;top:3px;bottom:3px;background:var(--accent);border-radius:4px;font-size:11px;line-height:18px;color:#fff;padding:0 6px;overflow:hidden;white-space:nowrap}
 .bar.fxbar{background:var(--fx)}
 /* Onglets du panneau de droite */
 .tabs{position:sticky;top:-12px;z-index:3;display:flex;gap:2px;margin:-12px -16px 4px;padding:12px 16px 0;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -100,7 +111,8 @@ footer{border-top:1px solid var(--line);padding:10px 16px}
 #fixBox summary{cursor:pointer;color:var(--muted);font-size:12px}
 #fixBox[open] summary{margin-bottom:2px}
 #fixBox p{margin:0;font-size:12px}
-#head{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--accent-hi);pointer-events:none}
+#head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none;z-index:4}
+#head::before{content:'';position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--ink);border-bottom:0}
 #notice{color:var(--warn);font-size:13px}
 #segNote{text-align:center;color:var(--muted);font-size:13px;min-height:1.4em}
 #overlay{position:fixed;inset:0;background:rgba(8,10,11,.88);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -139,11 +151,6 @@ progress{width:100%;accent-color:var(--accent-hi)}
   <section class="stage">
     <div class="screen"><canvas id="preview" width="540" height="960"></canvas></div>
     <p id="segNote" role="status"></p>
-    <div class="transport">
-      <button id="playBtn" class="icon" aria-label="Lire" title="Lire"></button>
-      <span id="time"></span>
-      <label class="muted"><input type="checkbox" id="safe" checked> Zone lisible sur les réseaux</label>
-    </div>
   </section>
   <section class="side" id="right">
     <div class="tabs" id="tabs" role="tablist" aria-label="Réglages du montage">
@@ -229,7 +236,21 @@ progress{width:100%;accent-color:var(--accent-hi)}
   </section>
 </main>
 <footer>
-  <div id="frise"><div id="track"></div><div id="titleTrack"></div><div id="captionTrack"></div><div id="effectTrack"></div><div id="head"></div></div>
+  <div class="tbar">
+    <button id="playBtn" class="icon" aria-label="Lire" title="Lire (barre d'espace)"></button>
+    <span id="time"></span>
+    <span class="grow"></span>
+    <button id="splitBtn" class="small icon" title="Couper le plan à la tête de lecture (touche S)"></button>
+    <label class="muted"><input type="checkbox" id="safe" checked> Zone lisible sur les réseaux</label>
+  </div>
+  <div id="frise" role="slider" tabindex="0" aria-label="Position de lecture" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0" title="Cliquez ou glissez pour vous placer. Flèches : 0,1 s ; avec Maj : 1 s.">
+    <div id="ruler"></div>
+    <div id="track"></div>
+    <div class="lane" data-panel="general"><span class="lname">Titres</span><div id="titleTrack"></div></div>
+    <div class="lane" data-panel="soustitres"><span class="lname">Sous-titres</span><div id="captionTrack"></div></div>
+    <div class="lane" data-panel="effets"><span class="lname">Effets</span><div id="effectTrack"></div></div>
+    <div id="head"></div>
+  </div>
 </footer>
 <div id="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-label="Export"></div></div>
 <script type="module" src="app.js"></script>

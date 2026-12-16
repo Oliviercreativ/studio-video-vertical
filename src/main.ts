@@ -23,6 +23,7 @@ import {
   type TitleStyle,
 } from './montage'
 import { createCarousel, type PreviewSource } from './effectCarousel'
+import { onFrames, paintStrip } from './filmstrip'
 import { effectErrors, EFFECTS, setShotsSource, type EffectId, type MontageEffect } from './montageEffects'
 import { loadPacks, packsStatus } from './packs'
 import { exportMontage, speechAudio, type ExportResult } from './montageExport'
@@ -102,7 +103,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return e
 }
 
-type IconName = 'play' | 'pause' | 'trash' | 'undo' | 'redo'
+type IconName = 'play' | 'pause' | 'trash' | 'undo' | 'redo' | 'scissors'
 
 /** Tracés des icônes (grille 24×24). `solid` : forme pleine, sinon simple trait. */
 const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
@@ -116,6 +117,13 @@ const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
   ],
   undo: [{ d: 'M9 5l-5 5 5 5' }, { d: 'M4 10h9a5 5 0 0 1 0 10h-3' }],
   redo: [{ d: 'M15 5l5 5-5 5' }, { d: 'M20 10h-9a5 5 0 0 0 0 10h3' }],
+  scissors: [
+    { d: 'M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z' },
+    { d: 'M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z' },
+    { d: 'M8.12 8.12L12 12' },
+    { d: 'M20 4L8.12 15.88' },
+    { d: 'M14.8 14.8L20 20' },
+  ],
 }
 
 /** Petite icône SVG qui prend la couleur du texte du bouton. Le bouton garde son `aria-label`. */
@@ -200,6 +208,11 @@ function updateHead(): void {
   const sum = total()
   $('time').textContent = `${fmt(state.t)} / ${fmt(sum)}`
   $('head').style.left = sum ? `${(state.t / sum) * 100}%` : '0'
+  const frise = $('frise')
+  frise.setAttribute('aria-valuemax', String(Math.round(sum * 10) / 10))
+  frise.setAttribute('aria-valuenow', String(Math.round(state.t * 10) / 10))
+  frise.setAttribute('aria-valuetext', `${fmt(state.t)} sur ${fmt(sum)}`)
+  $<HTMLButtonElement>('splitBtn').disabled = !splitPoint()
 }
 
 function render(): void {
@@ -412,8 +425,9 @@ function collect(): void {
   for (const snap of [...past, ...future]) for (const { clip } of snap.clips) used.add(clip)
   for (const clip of alive) {
     if (used.has(clip)) continue
-    release(clip)
     alive.delete(clip)
+    // Les morceaux d'une même vidéo partagent le même média : on ne le libère qu'avec le dernier.
+    if (![...used].some((other) => other.media === clip.media)) release(clip)
   }
 }
 
@@ -507,9 +521,9 @@ async function addFiles(files: File[]): Promise<void> {
 
 // ---------- plans ----------
 
-function select(id: number): void {
+function select(id: number, jump = true): void {
   state.sel = id
-  seek(clipStart(state.clips, id))
+  if (jump) seek(clipStart(state.clips, id))
   renderClips()
   renderInspector()
   renderFrise()
@@ -526,6 +540,7 @@ function remove(i: number): void {
   pause()
   if (!state.clips[i]) return
   checkpoint()
+  const begin = timelineDuration(state.clips.slice(0, i))
   const [clip] = state.clips.splice(i, 1)
   if (!clip) return
   // Le média reste chargé : « Annuler » doit pouvoir ramener le plan (voir `collect`).
@@ -533,8 +548,84 @@ function remove(i: number): void {
     clip.media.pause()
     if (activeVideo === clip.media) activeVideo = null
   }
+  ripple(begin, begin + clipDuration(clip))
   if (state.sel === clip.id) state.sel = state.clips[Math.min(i, state.clips.length - 1)]?.id ?? null
+  state.t = begin
   refresh()
+}
+
+/**
+ * Retire l'intervalle [a, b[ de la ligne de temps : ce qui se trouvait dedans disparaît, ce qui vient après
+ * avance d'autant, et ce qui chevauche est raccourci. Titres, sous-titres et effets suivent ainsi le contenu.
+ */
+function ripple(a: number, b: number): void {
+  const gap = b - a
+  const round = (x: number): number => Math.round(x * 100) / 100
+  const follow = <T extends { start: number; end: number }>(items: T[]): T[] =>
+    items.flatMap((item) => {
+      if (item.end <= a) return [item]
+      if (item.start >= b) return [{ ...item, start: round(item.start - gap), end: round(item.end - gap) }]
+      if (item.start >= a && item.end <= b) return []
+      const start = Math.min(item.start, a)
+      const end = item.end > b ? round(item.end - gap) : a
+      return end - start >= 0.1 ? [{ ...item, start: round(start), end }] : []
+    })
+  state.titles = follow(state.titles)
+  state.captions = follow(state.captions)
+  state.effects = follow(state.effects)
+}
+
+// ---------- couper ----------
+
+/** Un morceau ne peut pas être plus court que cela (même seuil que les curseurs Début et Fin). */
+const MIN_PIECE = 0.2
+
+/** Où couper : le plan vidéo sous la tête de lecture, si les deux morceaux restent assez longs. */
+function splitPoint(): { index: number; local: number } | null {
+  const at = clipAt(state.clips, state.t)
+  if (!at || at.clip.kind !== 'video') return null
+  const local = state.t - at.start
+  if (local < MIN_PIECE || clipDuration(at.clip) - local < MIN_PIECE) return null
+  return { index: state.clips.indexOf(at.clip), local }
+}
+
+/** Coupe le plan sous la tête de lecture en deux plans. Rien ne bouge sur la ligne de temps. */
+function split(): void {
+  pause()
+  const point = splitPoint()
+  const clip = point ? state.clips[point.index] : undefined
+  if (!point || !clip || !(clip.media instanceof HTMLVideoElement)) {
+    const at = clipAt(state.clips, state.t)
+    notify(
+      at?.clip.kind === 'video'
+        ? 'Trop près du bord du plan : déplacez un peu la tête de lecture.'
+        : 'Placez la tête de lecture sur une vidéo pour la couper.',
+    )
+    return
+  }
+  notify('')
+  checkpoint()
+  const video = clip.media
+  // Les deux morceaux lisent le même fichier : seule la portion gardée change.
+  const shown = !video.seeking && video.readyState >= 2
+  const piece: MontageClip = {
+    ...clip,
+    id: nextId++,
+    from: clip.from + point.local,
+    thumb: shown ? thumbOf(video, video.videoWidth, video.videoHeight) : clip.thumb,
+    shot: shown ? shotOf(video, video.videoWidth, video.videoHeight) : clip.shot,
+  }
+  clip.to = piece.from
+  state.clips.splice(point.index + 1, 0, piece)
+  alive.add(piece)
+  state.sel = piece.id
+  refresh()
+}
+
+/** Durée du plan, et la portion de la vidéo d'origine qu'il garde quand ce n'est pas tout. */
+function clipLabel(c: MontageClip): string {
+  const part = c.kind === 'video' && (c.from > 0.01 || c.to < c.max - 0.01)
+  return part ? `${fmt(clipDuration(c))} · extrait ${fmt(c.from)} à ${fmt(c.to)}` : fmt(clipDuration(c))
 }
 
 function renderClips(): void {
@@ -552,7 +643,7 @@ function renderClips(): void {
           },
         },
         h('img', { src: c.thumb, alt: '' }),
-        h('div', { style: 'min-width:0' }, h('b', { textContent: c.name }), h('span', { className: 'muted', textContent: fmt(clipDuration(c)) })),
+        h('div', { style: 'min-width:0' }, h('b', { textContent: c.name }), h('span', { className: 'muted', textContent: clipLabel(c) })),
         h(
           'div',
           { className: 'tools', onclick: (e: Event) => e.stopPropagation() },
@@ -631,7 +722,11 @@ function renderInspector(): void {
     clip.kind === 'video'
       ? [range('from', 'Début'), range('to', 'Fin'), h('div', { className: 'row' }, here('from'), here('to'))]
       : [range('to', 'Durée')]
-  $('inspector').replaceChildren(h('div', { className: 'card' }, ...parts, h('label', {}, 'Cadrage ', fit), info))
+  const tip =
+    clip.kind === 'video'
+      ? [h('p', { className: 'muted', textContent: 'Pour retirer un passage : coupez au début, coupez à la fin (touche S), puis retirez le morceau du milieu (corbeille ou touche Suppr).' })]
+      : []
+  $('inspector').replaceChildren(h('div', { className: 'card' }, ...parts, h('label', {}, 'Cadrage ', fit), info, ...tip))
   describe()
 }
 
@@ -1155,13 +1250,46 @@ function renderEffects(): void {
   )
 }
 
+/** Pas de la règle des temps : le premier qui laisse au moins 64 px entre deux repères. */
+const RULER_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300]
+
+function renderRuler(sum: number): void {
+  const ruler = $('ruler')
+  const width = ruler.clientWidth
+  if (!sum || !width) {
+    ruler.replaceChildren()
+    return
+  }
+  const perSecond = width / sum
+  const step = RULER_STEPS.find((s) => s * perSecond >= 64) ?? RULER_STEPS[RULER_STEPS.length - 1]!
+  const ticks: HTMLElement[] = []
+  for (let i = 0; i * step <= sum + 1e-6; i++) {
+    const t = i * step
+    if (i > 0 && (sum - t) * perSecond < 30) break // pas de repère coupé par le bord droit
+    const label = step < 1 ? fmt(t) : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+    ticks.push(h('span', { className: 'tick', textContent: label, style: `left:${(t / sum) * 100}%` }))
+  }
+  ruler.replaceChildren(...ticks)
+}
+
+/** Dessine l'image de chaque plan dans son bloc : à refaire quand la largeur d'un bloc ou son contenu change. */
+function paintStrips(): void {
+  const blocks = $('track').children
+  state.clips.forEach((clip, i) => {
+    const canvas = blocks[i]?.firstElementChild
+    if (canvas instanceof HTMLCanvasElement) paintStrip(canvas, clip)
+  })
+}
+
 function renderFrise(): void {
   const sum = total()
+  renderRuler(sum)
   $('track').replaceChildren(
     ...state.clips.map((c) =>
-      h('div', { className: 'block', textContent: c.name, style: `flex:${clipDuration(c)} 1 0`, 'aria-current': String(c.id === state.sel) }),
+      h('div', { className: 'block', title: c.name, style: `flex:${clipDuration(c)} 1 0`, 'aria-current': String(c.id === state.sel) }, h('canvas')),
     ),
   )
+  paintStrips()
   const bars = (items: { start: number; end: number }[], label: (i: number) => string, className: string): HTMLElement[] =>
     items.flatMap((item, i) =>
       item.start < sum
@@ -1348,6 +1476,8 @@ $('undoBtn').onclick = undo
 $('redoBtn').onclick = redo
 historyButtons()
 $('playBtn').onclick = () => (state.playing ? pause() : play())
+$('splitBtn').append(icon('scissors'), 'Couper ici')
+$('splitBtn').onclick = split
 $('exportBtn').onclick = () => void exportVideo()
 $<HTMLInputElement>('safe').onchange = (e) => {
   state.safe = (e.target as HTMLInputElement).checked
@@ -1367,17 +1497,33 @@ if (__SOUS_TITRES__) {
 }
 if (__SOUS_TITRES__) $('genCaptions').onclick = () => void generateCaptions()
 
+/** Place la tête de lecture et sélectionne le plan qui s'y trouve, sans la déplacer au début du plan. */
+function seekAndSelect(t: number): void {
+  seek(t)
+  const at = clipAt(state.clips, state.t)
+  if (at && at.clip.id !== state.sel) select(at.clip.id, false)
+}
 function seekFromPointer(e: PointerEvent): void {
   const box = $('frise').getBoundingClientRect()
-  seek(((e.clientX - box.left) / box.width) * total())
+  seekAndSelect(((e.clientX - box.left) / box.width) * total())
 }
 $('frise').onpointerdown = (e) => {
   $('frise').setPointerCapture(e.pointerId)
   pause()
   seekFromPointer(e)
-  const at = clipAt(state.clips, state.t)
-  if (at && at.clip.id !== state.sel) select(at.clip.id)
+  // Un clic sur un titre, un sous-titre ou un effet ouvre l'onglet où on le règle.
+  const lane = (e.target as HTMLElement).closest<HTMLElement>('.lane')
+  if (lane && (e.target as HTMLElement).closest('.bar')) showPanel(lane.dataset.panel as PanelId)
 }
+// La frise suit la largeur de la fenêtre : règle et pellicule se redessinent.
+let frieseWidth = 0
+new ResizeObserver(() => {
+  const width = $('frise').clientWidth
+  if (width === frieseWidth) return
+  frieseWidth = width
+  renderFrise()
+}).observe($('frise'))
+onFrames(paintStrips)
 $('frise').onpointermove = (e) => {
   if ($('frise').hasPointerCapture(e.pointerId)) seekFromPointer(e)
 }
@@ -1393,6 +1539,29 @@ addEventListener('keydown', (e) => {
       else undo()
       return
     }
+  }
+  // S : couper à la tête de lecture. Suppr : retirer le plan sélectionné. Jamais pendant une saisie.
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && !target.closest('input,textarea,select,[contenteditable]')) {
+    if (e.code === 'KeyS') {
+      e.preventDefault()
+      split()
+      return
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      const i = state.clips.findIndex((c) => c.id === state.sel)
+      if (i >= 0) {
+        e.preventDefault()
+        remove(i)
+      }
+      return
+    }
+  }
+  // Flèches : avance ou recule la tête de lecture de 0,1 s (Maj : 1 s), pour couper à l'image près.
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.metaKey && !e.ctrlKey && !e.altKey && (target === document.body || target.closest('footer'))) {
+    e.preventDefault()
+    pause()
+    seekAndSelect(state.t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 0.1))
+    return
   }
   if (e.code !== 'Space' || target.closest('input,textarea,select,button')) return
   e.preventDefault()

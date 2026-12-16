@@ -2,7 +2,7 @@
 
 Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé pour des commerçants qui veulent monter leurs Reels, Shorts et TikTok sans logiciel.
 
-- Importez des vidéos et des photos, coupez-les, remettez-les dans l'ordre. Le panneau de droite a trois onglets : **Général** (plan sélectionné, titres), **Effets** et **Sous-titres**, chacun avec un compteur de ce qui est déjà posé.
+- Importez des vidéos et des photos, **coupez-les** à la tête de lecture, retirez des passages, remettez les plans dans l'ordre. Le panneau de droite a trois onglets : **Général** (plan sélectionné, titres), **Effets** et **Sous-titres**, chacun avec un compteur de ce qui est déjà posé.
 - Ajoutez des titres et **66 effets**, choisis dans un carrousel d'aperçus animés : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, widgets en verre, tier list, et des effets pensés pour les commerçants (promo, menu du jour, horaires, avis, carte de fidélité…).
 - Ajoutez des **sous-titres** : écrits à la main, répartis depuis un texte collé, ou (en option) reconnus automatiquement par Whisper dans le navigateur, puis corrigés ligne par ligne.
 - Exportez un **MP4 H.264 en 1080×1920, 30 images/s, avec le son** (3 minutes maximum).
@@ -28,6 +28,26 @@ Claude vous pose **une seule question** (voulez-vous les sous-titres automatique
 | `studio-effets` | « Ajoute un effet promo pour ma boutique » | Écrit un effet sur mesure et le publie en quelques secondes (voir [Packs](#les-packs--ajouter-corriger-mettre-à-jour)). |
 
 Sans le skill installé, le même prompt sert aussi à mettre à jour : Claude retrouve votre artefact par son titre.
+
+## La frise
+
+Sous l'écran, une frise comme dans un logiciel de montage : une **règle des temps** qui s'adapte à la durée, la **pellicule** de chaque plan (des images de la vidéo, à la suite), et trois pistes nommées, **Titres**, **Sous-titres** et **Effets**, où chaque ajout est une barre placée à son instant. Cliquez ou glissez n'importe où pour placer la tête de lecture ; un clic sur une barre ouvre l'onglet où on la règle.
+
+| Touche | Effet |
+|---|---|
+| Espace | Lire, pause |
+| ← → | Tête de lecture de 0,1 s (Maj : 1 s) |
+| S | Couper le plan à la tête de lecture |
+| Suppr | Retirer le plan sélectionné |
+| Ctrl+Z, Ctrl+Maj+Z | Annuler, rétablir |
+
+## Couper et retirer des passages
+
+1. Placez la tête de lecture (clic sur la frise du bas) là où le passage commence, puis **Couper ici** (ou touche **S**). Le plan devient deux plans. Rien ne bouge sur la ligne de temps.
+2. Faites de même à la fin du passage à retirer.
+3. Cliquez sur le morceau du milieu dans la frise et retirez-le (corbeille, ou touche **Suppr**).
+
+Le reste se referme tout seul, et les titres, sous-titres et effets suivent le contenu : ceux qui tombaient dans le passage disparaissent, ceux d'après avancent, ceux qui le chevauchent sont raccourcis. Un seul **Annuler** (Ctrl+Z) remet le morceau et tout ce qui allait avec. Les morceaux lisent le même fichier, sans copie. Un morceau ne peut pas faire moins de 0,2 s.
 
 ## Les 66 effets
 
@@ -160,6 +180,7 @@ Pour un effet livré avec le Studio lui-même (les 40 du tableau « Les 40 effet
 | `src/main.ts` | Interface : plans, titres, effets, ligne de temps, aperçu, export |
 | `src/montage.ts` | Types et calculs de la ligne de temps, dessin des plans, des titres et des sous-titres |
 | `src/captions.ts` | Découpage des mots (ou d'un texte collé) en sous-titres, sans dépendance au navigateur |
+| `src/filmstrip.ts` | Pellicule de la frise : images décodées par Mediabunny, une fois par fichier, dessinées dans chaque plan |
 | `src/captionFix.ts` | « Corriger avec Claude » : demande et lecture de la réponse, avec garde-fous, sans dépendance au navigateur |
 | `src/transcribe.ts` | Côté page : lance l'écoute dans un Worker, avec repli dans la page |
 | `src/whisperCore.ts`, `src/whisperWorker.ts` | Whisper « base » (Transformers.js) et son Worker : option `--sous-titres` |
@@ -181,6 +202,7 @@ Pour un effet livré avec le Studio lui-même (les 40 du tableau « Les 40 effet
 - « Pause et flèche » fige l'image au premier instant où elle est affichée : à l'export c'est exact, dans l'aperçu c'est approximatif si vous déplacez la tête de lecture.
 - Il n'y a pas de détecteur de visage : la tête est estimée à partir du haut de la silhouette, donc certains placements peuvent être légèrement décalés.
 - L'écoute (Whisper) ne parle que français, calcule sur un seul fil (pas d'isolation entre origines dans un artefact) et ne dit pas qui parle. Elle n'existe que dans un Studio construit avec `--sous-titres`.
+- Retirer un plan ou un morceau décale les titres, sous-titres et effets ; en revanche, les curseurs Début et Fin d'un plan ne les décalent pas.
 - Les sous-titres n'ont pas de surlignage mot à mot, et leur style est commun à tous.
 - Les aperçus du carrousel s'animent au survol (souris) ou à la sélection au clavier ; sur téléphone, ils restent figés sur une image.
 - Un pack est du code qui s'exécute dans le Studio : ne chargez que des packs que vous avez écrits ou relus.
