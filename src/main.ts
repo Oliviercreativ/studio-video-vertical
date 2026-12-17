@@ -18,6 +18,7 @@ import {
   type ClipFit,
   type MontageCaption,
   type MontageClip,
+  type MontageSound,
   type MontageTitle,
   type TitlePosition,
   type TitleStyle,
@@ -28,6 +29,7 @@ import { effectErrors, EFFECTS, setShotsSource, type EffectId, type MontageEffec
 import { loadPacks, packsStatus } from './packs'
 import { exportMontage, speechAudio, type ExportResult } from './montageExport'
 import { createRenderer, loadMontageFonts, loadSegmenter, type Segmenter } from './montageRender'
+import { driveSounds, isSoundFile, loadSound, pauseSounds, unlockAudio } from './sounds'
 
 interface Downloads {
   save(options: { filename: string; data: Blob }): Promise<void>
@@ -56,7 +58,13 @@ const state = {
   captions: [] as MontageCaption[],
   captionLook: { ...DEFAULT_CAPTION_LOOK } as CaptionLook,
   effects: [] as MontageEffect[],
+  /** Voix et sons ajoutés. */
+  sounds: [] as MontageSound[],
+  /** Niveau du son d'origine des vidéos, de 0 à 1. */
+  videoVolume: 1,
   sel: null as number | null,
+  /** Voix sélectionnée : « Diviser » et « Supprimer » agissent sur elle plutôt que sur le plan. */
+  selSound: null as number | null,
   t: 0,
   playing: false,
   sample: true,
@@ -103,7 +111,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return e
 }
 
-type IconName = 'play' | 'pause' | 'trash' | 'undo' | 'redo' | 'scissors'
+type IconName = 'play' | 'pause' | 'trash' | 'undo' | 'redo' | 'scissors' | 'mic'
 
 /** Tracés des icônes (grille 24×24). `solid` : forme pleine, sinon simple trait. */
 const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
@@ -117,6 +125,7 @@ const ICONS: Record<IconName, { d: string; solid?: boolean }[]> = {
   ],
   undo: [{ d: 'M9 5l-5 5 5 5' }, { d: 'M4 10h9a5 5 0 0 1 0 10h-3' }],
   redo: [{ d: 'M15 5l5 5-5 5' }, { d: 'M20 10h-9a5 5 0 0 0 0 10h3' }],
+  mic: [{ d: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z' }, { d: 'M5 11a7 7 0 0 0 14 0' }, { d: 'M12 18v3' }],
   scissors: [
     { d: 'M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z' },
     { d: 'M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z' },
@@ -212,7 +221,11 @@ function updateHead(): void {
   frise.setAttribute('aria-valuemax', String(Math.round(sum * 10) / 10))
   frise.setAttribute('aria-valuenow', String(Math.round(state.t * 10) / 10))
   frise.setAttribute('aria-valuetext', `${fmt(state.t)} sur ${fmt(sum)}`)
-  $<HTMLButtonElement>('splitBtn').disabled = !splitPoint()
+  const sound = selectedSound()
+  $<HTMLButtonElement>('splitBtn').disabled = !state.clips.length
+  $('splitLabel').textContent = sound ? 'Diviser la voix' : 'Diviser'
+  $<HTMLButtonElement>('deleteBtn').disabled = !sound && !state.clips.some((c) => c.id === state.sel)
+  $('deleteLabel').textContent = sound ? 'Supprimer la voix' : 'Supprimer'
 }
 
 function render(): void {
@@ -260,6 +273,7 @@ function driveVideo(): void {
   if (activeVideo && activeVideo !== video) activeVideo.pause()
   activeVideo = video
   if (!at) return
+  at.video.volume = state.videoVolume
   if (at.video.paused) {
     at.video.currentTime = at.target
     at.video.play().catch(() => {
@@ -281,6 +295,7 @@ function tick(now: number): void {
     return
   }
   driveVideo()
+  driveSounds(state.sounds, state.t)
   render()
   frame = requestAnimationFrame(tick)
 }
@@ -291,7 +306,9 @@ function play(): void {
   state.playing = true
   lastTick = performance.now()
   setPlayButton(true)
+  if (state.sounds.length) unlockAudio()
   driveVideo()
+  driveSounds(state.sounds, state.t)
   frame = requestAnimationFrame(tick)
 }
 
@@ -299,6 +316,7 @@ function pause(): void {
   state.playing = false
   cancelAnimationFrame(frame)
   activeVideo?.pause()
+  pauseSounds(state.sounds)
   setPlayButton(false)
   render()
 }
@@ -399,7 +417,10 @@ interface Snapshot {
   captions: MontageCaption[]
   captionLook: CaptionLook
   effects: MontageEffect[]
+  sounds: MontageSound[]
+  videoVolume: number
   sel: number | null
+  selSound: number | null
 }
 
 const HISTORY_MAX = 60
@@ -416,7 +437,11 @@ const snapshot = (): Snapshot => ({
   captions: structuredClone(state.captions),
   captionLook: { ...state.captionLook },
   effects: structuredClone(state.effects),
+  // Copie à plat : le fichier et son lecteur restent partagés.
+  sounds: state.sounds.map((sound) => ({ ...sound })),
+  videoVolume: state.videoVolume,
   sel: state.sel,
+  selSound: state.selSound,
 })
 
 /** Libère les plans qu'aucune étape de l'historique ne peut plus ramener. */
@@ -465,6 +490,9 @@ function restore(snap: Snapshot): void {
   state.captions = structuredClone(snap.captions)
   state.captionLook = { ...snap.captionLook }
   state.effects = structuredClone(snap.effects)
+  state.sounds = snap.sounds.map((sound) => ({ ...sound }))
+  state.videoVolume = snap.videoVolume
+  state.selSound = snap.selSound
   state.sel = state.clips.some((c) => c.id === snap.sel) ? snap.sel : (state.clips[0]?.id ?? null)
   lastKey = ''
   refresh()
@@ -491,6 +519,18 @@ async function addFiles(files: File[]): Promise<void> {
   let saved = false
   for (const file of files) {
     try {
+      if (isSoundFile(file)) {
+        // Posé à la tête de lecture, ou au début si elle est tout au bout.
+        const at = !state.sample && state.t < total() - 0.5 ? Math.round(state.t * 10) / 10 : 0
+        const sound = await loadSound(file, nextId++, at)
+        if (!saved) {
+          checkpoint()
+          saved = true
+        }
+        state.sounds.push(sound)
+        showPanel('son')
+        continue
+      }
       const clip = file.type.startsWith('image/') ? await imageClip(file) : await videoClip(file)
       if (state.sample) {
         // Premier import : les plans d'exemple disparaissent pour de bon, l'historique repart à zéro.
@@ -573,6 +613,8 @@ function ripple(a: number, b: number): void {
   state.titles = follow(state.titles)
   state.captions = follow(state.captions)
   state.effects = follow(state.effects)
+  // Une voix ne se raccourcit pas toute seule : elle avance seulement si elle commençait après le passage retiré.
+  state.sounds = state.sounds.map((s) => (s.start >= b - 0.01 ? { ...s, start: round(s.start - gap) } : s))
 }
 
 // ---------- couper ----------
@@ -580,43 +622,65 @@ function ripple(a: number, b: number): void {
 /** Un morceau ne peut pas être plus court que cela (même seuil que les curseurs Début et Fin). */
 const MIN_PIECE = 0.2
 
-/** Où couper : le plan vidéo sous la tête de lecture, si les deux morceaux restent assez longs. */
-function splitPoint(): { index: number; local: number } | null {
-  const at = clipAt(state.clips, state.t)
-  if (!at || at.clip.kind !== 'video') return null
-  const local = state.t - at.start
-  if (local < MIN_PIECE || clipDuration(at.clip) - local < MIN_PIECE) return null
-  return { index: state.clips.indexOf(at.clip), local }
+const selectedSound = (): MontageSound | undefined => state.sounds.find((s) => s.id === state.selSound)
+
+let toolTimer = 0
+/** Message court à côté des boutons de la frise. */
+function toolNote(text: string): void {
+  $('toolNote').textContent = text
+  window.clearTimeout(toolTimer)
+  toolTimer = window.setTimeout(() => ($('toolNote').textContent = ''), 4000)
 }
 
-/** Coupe le plan sous la tête de lecture en deux plans. Rien ne bouge sur la ligne de temps. */
-function split(): void {
-  pause()
-  const point = splitPoint()
-  const clip = point ? state.clips[point.index] : undefined
-  if (!point || !clip || !(clip.media instanceof HTMLVideoElement)) {
-    const at = clipAt(state.clips, state.t)
-    notify(
-      at?.clip.kind === 'video'
-        ? 'Trop près du bord du plan : déplacez un peu la tête de lecture.'
-        : 'Placez la tête de lecture sur une vidéo pour la couper.',
-    )
+/** Les deux morceaux doivent rester assez longs. */
+const canCut = (local: number, duration: number): boolean => local >= MIN_PIECE && duration - local >= MIN_PIECE
+
+function splitSound(sound: MontageSound): void {
+  const local = state.t - sound.start
+  if (!canCut(local, sound.to - sound.from)) {
+    toolNote('Placez la tête de lecture à l’intérieur de la voix sélectionnée.')
     return
   }
-  notify('')
   checkpoint()
-  const video = clip.media
-  // Les deux morceaux lisent le même fichier : seule la portion gardée change.
-  const shown = !video.seeking && video.readyState >= 2
+  const media = new Audio(sound.media.src)
+  const piece: MontageSound = { ...sound, id: nextId++, media, from: sound.from + local, start: state.t }
+  sound.to = piece.from
+  state.sounds.splice(state.sounds.indexOf(sound) + 1, 0, piece)
+  state.selSound = piece.id
+  refresh()
+}
+
+/** Coupe en deux ce qui est sous la tête de lecture. Rien ne bouge sur la ligne de temps. */
+function split(): void {
+  pause()
+  toolNote('')
+  const sound = selectedSound()
+  if (sound) {
+    splitSound(sound)
+    return
+  }
+  const at = clipAt(state.clips, state.t)
+  if (!at) return
+  const { clip } = at
+  const local = state.t - at.start
+  if (!canCut(local, clipDuration(clip))) {
+    toolNote('Trop près du bord du plan : déplacez la tête de lecture.')
+    return
+  }
+  checkpoint()
+  const index = state.clips.indexOf(clip)
+  // Les deux morceaux lisent le même fichier : seule la portion gardée change. Une photo se partage sa durée.
+  const video = clip.media instanceof HTMLVideoElement ? clip.media : null
+  const shown = video && !video.seeking && video.readyState >= 2 ? video : null
   const piece: MontageClip = {
     ...clip,
     id: nextId++,
-    from: clip.from + point.local,
-    thumb: shown ? thumbOf(video, video.videoWidth, video.videoHeight) : clip.thumb,
-    shot: shown ? shotOf(video, video.videoWidth, video.videoHeight) : clip.shot,
+    ...(video ? { from: clip.from + local } : { from: 0, to: clipDuration(clip) - local }),
+    thumb: shown ? thumbOf(shown, shown.videoWidth, shown.videoHeight) : clip.thumb,
+    shot: shown ? shotOf(shown, shown.videoWidth, shown.videoHeight) : clip.shot,
   }
-  clip.to = piece.from
-  state.clips.splice(point.index + 1, 0, piece)
+  clip.to = clip.from + local
+  state.clips.splice(index + 1, 0, piece)
   alive.add(piece)
   state.sel = piece.id
   refresh()
@@ -637,7 +701,10 @@ function renderClips(): void {
           className: 'clip',
           tabIndex: 0,
           'aria-current': String(c.id === state.sel),
-          onclick: () => select(c.id),
+          onclick: () => {
+            state.selSound = null
+            select(c.id)
+          },
           onkeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' && e.target === e.currentTarget) select(c.id)
           },
@@ -724,7 +791,7 @@ function renderInspector(): void {
       : [range('to', 'Durée')]
   const tip =
     clip.kind === 'video'
-      ? [h('p', { className: 'muted', textContent: 'Pour retirer un passage : coupez au début, coupez à la fin (touche S), puis retirez le morceau du milieu (corbeille ou touche Suppr).' })]
+      ? [h('p', { className: 'muted', textContent: 'Pour retirer un passage : « Diviser » au début, « Diviser » à la fin, puis « Supprimer » sur le morceau du milieu.' })]
       : []
   $('inspector').replaceChildren(h('div', { className: 'card' }, ...parts, h('label', {}, 'Cadrage ', fit), info, ...tip))
   describe()
@@ -844,6 +911,112 @@ function addTitle(): void {
   renderTitles()
   renderFrise()
   seek(state.titles[state.titles.length - 1]!.start)
+}
+
+// ---------- voix et sons ----------
+
+const percent = (v: number): string => `${Math.round(v * 100)} %`
+
+/** Curseur de volume : `set` écrit la valeur, l'historique ne garde qu'une étape par geste. */
+function volumeSlider(label: string, value: number, max: number, key: string, set: (v: number) => void): HTMLLabelElement {
+  const shown = h('span', { className: 'muted', textContent: percent(value) })
+  const input = h('input', {
+    type: 'range',
+    min: 0,
+    max: max * 100,
+    step: 5,
+    'aria-label': label,
+    oninput: (e: Event) => {
+      checkpoint(key)
+      const v = Number((e.target as HTMLInputElement).value) / 100
+      set(v)
+      shown.textContent = percent(v)
+    },
+  })
+  input.value = String(Math.round(value * 100))
+  return h('label', {}, h('span', { className: 'row between' }, label, shown), input)
+}
+
+function removeSound(sound: MontageSound): void {
+  checkpoint()
+  // ponytail : le fichier reste en mémoire jusqu'à la fermeture de la page, pour que « Annuler » le ramène.
+  sound.media.pause()
+  state.sounds = state.sounds.filter((s) => s.id !== sound.id)
+  if (state.selSound === sound.id) state.selSound = null
+  refresh()
+}
+
+function moveSound(sound: MontageSound, start: number): void {
+  sound.start = Math.round(Math.min(Math.max(0, start), Math.max(0, total() - MIN_PIECE)) * 10) / 10
+}
+
+function renderSounds(): void {
+  setCount('countSons', state.sounds.length)
+  $('videoVolume').replaceChildren(
+    volumeSlider('Son des vidéos', state.videoVolume, 1, 'video-volume', (v) => {
+      state.videoVolume = v
+      if (activeVideo) activeVideo.volume = v
+    }),
+  )
+  $('soundList').replaceChildren(
+    ...state.sounds.map((sound) => {
+      const duration = sound.to - sound.from
+      const over = sound.start + duration > total() + 0.05
+      return h(
+        'div',
+        {
+          className: 'card',
+          'aria-current': String(sound.id === state.selSound),
+          onpointerdown: (e: Event) => {
+            if (state.selSound === sound.id) return
+            state.selSound = sound.id
+            for (const card of $('soundList').children) card.setAttribute('aria-current', 'false')
+            ;(e.currentTarget as HTMLElement).setAttribute('aria-current', 'true')
+            renderFrise()
+          },
+        },
+        h(
+          'div',
+          { className: 'row between' },
+          h('b', { className: 'soundname', textContent: sound.name, title: sound.name }),
+          h('button', { className: 'small icon', title: 'Retirer', 'aria-label': `Retirer le son ${sound.name}`, onclick: () => removeSound(sound) }, icon('trash')),
+        ),
+        volumeSlider('Volume', sound.volume, 2, `sound-${sound.id}-volume`, (v) => (sound.volume = v)),
+        h(
+          'div',
+          { className: 'row' },
+          h(
+            'label',
+            {},
+            'Commence à (s) ',
+            h('input', {
+              type: 'number',
+              min: 0,
+              step: 0.1,
+              value: sound.start.toFixed(1),
+              onchange: (e: Event) => {
+                checkpoint()
+                pause()
+                moveSound(sound, Number((e.target as HTMLInputElement).value) || 0)
+                refresh()
+              },
+            }),
+          ),
+          h('button', {
+            className: 'small',
+            textContent: 'Placer à la lecture',
+            onclick: () => {
+              checkpoint()
+              pause()
+              moveSound(sound, state.t)
+              refresh()
+            },
+          }),
+        ),
+        h('p', { className: 'muted', textContent: `Dure ${fmt(duration)}.${over ? ' Dépasse la fin de la vidéo : ce qui dépasse sera coupé.' : ''}` }),
+      )
+    }),
+  )
 }
 
 // ---------- sous-titres ----------
@@ -1055,7 +1228,7 @@ async function generateCaptions(): Promise<void> {
     $('overlay').hidden = false
     stop.focus()
     try {
-      const audio = await speechAudio(state.clips, abort.signal)
+      const audio = await speechAudio(state.clips, state, abort.signal)
       if (!audio) throw new Error('Aucun plan n’a de son : il n’y a rien à écouter.')
       const { transcribeWords } = await import('./transcribe')
       const words = await transcribeWords(audio, abort.signal, (ratio, label) => {
@@ -1299,12 +1472,28 @@ function renderFrise(): void {
   $('titleTrack').replaceChildren(...bars(state.titles, (i) => state.titles[i]!.text, 'bar'))
   $('captionTrack').replaceChildren(...bars(state.captions, (i) => state.captions[i]!.text, 'bar capbar'))
   $('effectTrack').replaceChildren(...bars(state.effects, (i) => EFFECTS[state.effects[i]!.fx]?.label ?? 'Effet inconnu', 'bar fxbar'))
+  $('soundTrack').replaceChildren(
+    ...state.sounds.flatMap((sound) =>
+      sound.start < sum
+        ? [
+            h('div', {
+              className: 'bar sndbar',
+              'data-id': sound.id,
+              'aria-current': String(sound.id === state.selSound),
+              title: 'Glissez pour déplacer',
+              textContent: sound.name,
+              style: `left:${(sound.start / sum) * 100}%;width:${((Math.min(sound.start + sound.to - sound.from, sum) - sound.start) / sum) * 100}%`,
+            }),
+          ]
+        : [],
+    ),
+  )
   updateHead()
 }
 
 // ---------- onglets du panneau de droite ----------
 
-const PANELS = ['general', 'effets', 'soustitres'] as const
+const PANELS = ['general', 'son', 'effets', 'soustitres'] as const
 type PanelId = (typeof PANELS)[number]
 
 function showPanel(id: PanelId, focus = false): void {
@@ -1321,7 +1510,7 @@ function showPanel(id: PanelId, focus = false): void {
 }
 
 /** Pastille de nombre sur un onglet : montre d'un coup d'œil ce qui est déjà posé, même onglet fermé. */
-const setCount = (id: 'countEffets' | 'countCaptions', n: number): void => {
+const setCount = (id: 'countEffets' | 'countCaptions' | 'countSons', n: number): void => {
   $(id).textContent = n ? String(n) : ''
 }
 
@@ -1342,6 +1531,7 @@ function refresh(): void {
   renderTitles()
   renderCaptions()
   renderEffects()
+  renderSounds()
   renderFrise()
   const empty = !state.clips.length
   $<HTMLButtonElement>('exportBtn').disabled = empty
@@ -1420,6 +1610,8 @@ async function exportVideo(): Promise<void> {
       captions: state.captions,
       captionLook: state.captionLook,
       effects: state.effects,
+      sounds: state.sounds,
+      videoVolume: state.videoVolume,
       segmenter,
       signal: abort.signal,
       onProgress: (ratio, label) => {
@@ -1458,6 +1650,14 @@ async function exportVideo(): Promise<void> {
 
 // ---------- contrôles ----------
 
+/** « Supprimer » : la voix sélectionnée, sinon le plan sélectionné. */
+function removeSelection(): void {
+  const sound = selectedSound()
+  if (sound) return removeSound(sound)
+  const i = state.clips.findIndex((c) => c.id === state.sel)
+  if (i >= 0) remove(i)
+}
+
 $('importBtn').onclick = () => $('file').click()
 $<HTMLInputElement>('file').onchange = (e) => {
   const input = e.target as HTMLInputElement
@@ -1476,8 +1676,17 @@ $('undoBtn').onclick = undo
 $('redoBtn').onclick = redo
 historyButtons()
 $('playBtn').onclick = () => (state.playing ? pause() : play())
-$('splitBtn').append(icon('scissors'), 'Couper ici')
+$('splitBtn').append(icon('scissors'), h('span', { id: 'splitLabel', textContent: 'Diviser' }))
 $('splitBtn').onclick = split
+$('deleteBtn').append(icon('trash'), h('span', { id: 'deleteLabel', textContent: 'Supprimer' }))
+$('deleteBtn').onclick = removeSelection
+$('voiceBtn').append(icon('mic'), 'Voix')
+$('voiceBtn').onclick = $('addSound').onclick = () => $('soundFile').click()
+$<HTMLInputElement>('soundFile').onchange = (e) => {
+  const input = e.target as HTMLInputElement
+  void addFiles([...(input.files ?? [])])
+  input.value = ''
+}
 $('exportBtn').onclick = () => void exportVideo()
 $<HTMLInputElement>('safe').onchange = (e) => {
   state.safe = (e.target as HTMLInputElement).checked
@@ -1507,13 +1716,34 @@ function seekFromPointer(e: PointerEvent): void {
   const box = $('frise').getBoundingClientRect()
   seekAndSelect(((e.clientX - box.left) / box.width) * total())
 }
+/** Voix en cours de glissement : `grab` est l'écart entre le pointeur et son début, en secondes. */
+let drag: { sound: MontageSound; x: number; grab: number; moved: boolean } | null = null
+const pointerTime = (e: PointerEvent): number => {
+  const box = $('frise').getBoundingClientRect()
+  return ((e.clientX - box.left) / box.width) * total()
+}
 $('frise').onpointerdown = (e) => {
   $('frise').setPointerCapture(e.pointerId)
   pause()
+  const target = e.target as HTMLElement
+  // La frise se redessine pendant ce clic : tout lire sur la cible avant.
+  const panel = target.closest('.bar') ? target.closest<HTMLElement>('.lane')?.dataset.panel : undefined
+  const soundId = target.closest<HTMLElement>('.sndbar')?.dataset.id
+  const sound = state.sounds.find((s) => String(s.id) === soundId)
+  // Un clic sur la pellicule revient aux plans ; un clic sur la règle garde la voix sélectionnée.
+  if (sound) state.selSound = sound.id
+  else if (target.closest('#track')) state.selSound = null
+  drag = sound ? { sound, x: e.clientX, grab: pointerTime(e) - sound.start, moved: false } : null
   seekFromPointer(e)
-  // Un clic sur un titre, un sous-titre ou un effet ouvre l'onglet où on le règle.
-  const lane = (e.target as HTMLElement).closest<HTMLElement>('.lane')
-  if (lane && (e.target as HTMLElement).closest('.bar')) showPanel(lane.dataset.panel as PanelId)
+  renderSounds()
+  renderFrise()
+  // Un clic sur un titre, un sous-titre, un effet ou une voix ouvre l'onglet où on le règle.
+  if (panel) showPanel(panel as PanelId)
+}
+$('frise').onpointerup = $('frise').onpointercancel = () => {
+  const moved = drag?.moved
+  drag = null
+  if (moved) refresh()
 }
 // La frise suit la largeur de la fenêtre : règle et pellicule se redessinent.
 let frieseWidth = 0
@@ -1525,7 +1755,14 @@ new ResizeObserver(() => {
 }).observe($('frise'))
 onFrames(paintStrips)
 $('frise').onpointermove = (e) => {
-  if ($('frise').hasPointerCapture(e.pointerId)) seekFromPointer(e)
+  if (!$('frise').hasPointerCapture(e.pointerId)) return
+  if (!drag) return seekFromPointer(e)
+  // Quelques pixels de tolérance : un simple clic ne déplace pas la voix.
+  if (!drag.moved && Math.abs(e.clientX - drag.x) < 4) return
+  if (!drag.moved) checkpoint()
+  drag.moved = true
+  moveSound(drag.sound, pointerTime(e) - drag.grab)
+  renderFrise()
 }
 addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement
@@ -1548,11 +1785,8 @@ addEventListener('keydown', (e) => {
       return
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
-      const i = state.clips.findIndex((c) => c.id === state.sel)
-      if (i >= 0) {
-        e.preventDefault()
-        remove(i)
-      }
+      e.preventDefault()
+      removeSelection()
       return
     }
   }

@@ -12,6 +12,7 @@ import {
   type CaptionLook,
   type MontageCaption,
   type MontageClip,
+  type MontageSound,
   type MontageTitle,
 } from './montage'
 import type { MontageEffect } from './montageEffects'
@@ -19,7 +20,7 @@ import { createRenderer, type Segmenter } from './montageRender'
 
 const SAMPLE_RATE = 48_000
 
-export interface ExportInput {
+export interface ExportInput extends SoundMix {
   clips: MontageClip[]
   titles: MontageTitle[]
   captions: MontageCaption[]
@@ -60,19 +61,33 @@ async function openMedia(mb: Mediabunny, clip: MontageClip): Promise<Media> {
   return { clip, video, audio: await input.getPrimaryAudioTrack(), base }
 }
 
-/** Assemble le son de tous les plans, à sa place sur la ligne de temps. */
+/** Ce qui s'entend en plus des plans : les voix ajoutées, et le niveau du son d'origine des vidéos. */
+export interface SoundMix {
+  sounds: MontageSound[]
+  videoVolume: number
+}
+
+/** Assemble le son des plans et les sons ajoutés, à leur place sur la ligne de temps. */
 async function mixAudio(
   mb: Mediabunny,
   media: Media[],
   seconds: number,
+  { sounds, videoVolume }: SoundMix,
   signal: AbortSignal,
   warnings: string[],
   format = { channels: 2, sampleRate: SAMPLE_RATE },
 ): Promise<AudioBuffer | null> {
-  if (!media.some((m) => m.audio)) return null
+  const heard = videoVolume > 0 ? media : media.map((m) => ({ ...m, audio: null }))
+  const added = sounds.filter((s) => s.volume > 0 && s.start < seconds)
+  if (!heard.some((m) => m.audio) && !added.length) return null
   const context = new OfflineAudioContext(format.channels, Math.ceil(seconds * format.sampleRate), format.sampleRate)
+  const connect = (node: AudioBufferSourceNode, volume: number): void => {
+    const gain = context.createGain()
+    gain.gain.value = volume
+    node.connect(gain).connect(context.destination)
+  }
   let start = 0
-  for (const { clip, audio, base } of media) {
+  for (const { clip, audio, base } of heard) {
     if (audio && (await audio.canDecode())) {
       const from = base + clip.from
       // Un seul tampon par plan : pas de micro-coupures entre deux paquets.
@@ -97,13 +112,25 @@ async function mixAudio(
       if (joined) {
         const node = context.createBufferSource()
         node.buffer = joined
-        node.connect(context.destination)
+        connect(node, videoVolume)
         node.start(start)
       }
     } else if (audio) {
       warnings.push(`Le son de ${clip.name} n’a pas pu être lu.`)
     }
     start += clipDuration(clip)
+  }
+  for (const sound of added) {
+    signal.throwIfAborted()
+    const node = context.createBufferSource()
+    try {
+      node.buffer = await context.decodeAudioData(await sound.file.arrayBuffer())
+    } catch {
+      warnings.push(`Le son de ${sound.name} n’a pas pu être lu.`)
+      continue
+    }
+    connect(node, sound.volume)
+    node.start(sound.start, sound.from, sound.to - sound.from)
   }
   return context.startRendering()
 }
@@ -115,11 +142,11 @@ export const SPEECH_RATE = 16_000
  * Le son du montage, tel qu'il sera entendu, en mono à 16 kHz : c'est ce que la reconnaissance de la parole lit.
  * Renvoie `null` si aucun plan n'a de son.
  */
-export async function speechAudio(clips: MontageClip[], signal: AbortSignal): Promise<Float32Array | null> {
+export async function speechAudio(clips: MontageClip[], mix: SoundMix, signal: AbortSignal): Promise<Float32Array | null> {
   const mb = await import('mediabunny')
   const media: Media[] = []
   for (const clip of clips) media.push(await openMedia(mb, clip))
-  const sound = await mixAudio(mb, media, timelineDuration(clips), signal, [], { channels: 1, sampleRate: SPEECH_RATE })
+  const sound = await mixAudio(mb, media, timelineDuration(clips), mix, signal, [], { channels: 1, sampleRate: SPEECH_RATE })
   return sound ? sound.getChannelData(0) : null
 }
 
@@ -147,7 +174,7 @@ export async function exportMontage(input: ExportInput): Promise<ExportResult> {
   for (const clip of clips) media.push(await openMedia(mb, clip))
 
   onProgress(0, 'Préparation du son…')
-  const sound = await mixAudio(mb, media, seconds, signal, warnings)
+  const sound = await mixAudio(mb, media, seconds, input, signal, warnings)
   const audioCodec = sound
     ? await mb.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: SAMPLE_RATE })
     : null

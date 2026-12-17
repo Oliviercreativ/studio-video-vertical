@@ -26,6 +26,24 @@ export interface MontageClip {
   shot?: CanvasImageSource
 }
 
+/** Une voix ou un son ajouté par-dessus le montage. Il ne rallonge pas la vidéo : ce qui dépasse est coupé. */
+export interface MontageSound {
+  id: number
+  name: string
+  file: File
+  /** Lecteur de l'aperçu. */
+  media: HTMLAudioElement
+  /** Durée du fichier, en secondes. */
+  max: number
+  /** Portion du fichier gardée. */
+  from: number
+  to: number
+  /** Début sur la ligne de temps. */
+  start: number
+  /** 1 = niveau d'origine, 2 = deux fois plus fort. */
+  volume: number
+}
+
 export type TitlePosition = 'haut' | 'milieu' | 'bas'
 export type TitleStyle = 'bandeau' | 'etiquette' | 'contour'
 

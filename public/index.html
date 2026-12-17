@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Studio vidéo vertical</title>
-<meta name="claude:search" content="Banc de montage vidéo 9:16 dans le navigateur. On importe des clips et des photos, on les découpe, on ajoute des titres et 66 effets choisis dans un carrousel (zoom, ambiance cinéma, mot géant derrière la personne, enseigne LED, ticket de caisse, avant/après, une de magazine, messages, tampon, widgets en verre, tier list, promo, menu du jour, horaires, avis, carte de fidélité), puis on exporte un MP4 pour Reels, Shorts ou TikTok. Les fichiers restent sur l'appareil.">
+<meta name="claude:search" content="Banc de montage vidéo 9:16 dans le navigateur. On importe des clips et des photos, on les divise, on ajoute une voix avec son volume, des titres et 66 effets choisis dans un carrousel (zoom, ambiance cinéma, mot géant derrière la personne, enseigne LED, ticket de caisse, avant/après, une de magazine, messages, tampon, widgets en verre, tier list, promo, menu du jour, horaires, avis, carte de fidélité), puis on exporte un MP4 pour Reels, Shorts ou TikTok. Les fichiers restent sur l'appareil.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -20,7 +20,8 @@ button.small{padding:3px 8px;font-size:12px}
 button:disabled{opacity:.4;cursor:default}
 button.icon{display:inline-flex;align-items:center;justify-content:center}
 button.icon svg{display:block}
-#splitBtn{gap:6px}
+.tool{display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:6px 12px}
+#toolNote{color:var(--warn);font-size:13px}
 #playBtn svg,#undoBtn svg,#redoBtn svg{width:18px;height:18px}
 select,textarea,input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 textarea{width:100%;resize:vertical}
@@ -102,6 +103,12 @@ footer{border-top:1px solid var(--line);padding:10px 16px}
 #fxPackList{margin-top:6px;display:flex;flex-direction:column;gap:4px;font-size:12px}
 #fxPackList .bad{color:var(--warn)}
 .bar.capbar{background:#2b6f80}
+.bar.sndbar{background:#2e7d52;cursor:grab}
+.bar.sndbar[aria-current=true]{outline:2px solid var(--ink);outline-offset:-2px}
+#soundTrack{position:absolute;inset:0}
+.card[aria-current=true]{border-color:var(--accent-hi)}
+.soundname{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .row.between{flex-direction:row;flex-wrap:nowrap}
 #captionNote{min-height:1.4em}
 #pasteBox summary{cursor:pointer;color:var(--muted);font-size:12px}
 #pasteBox{display:flex;flex-direction:column;gap:6px}
@@ -139,7 +146,8 @@ progress{width:100%;accent-color:var(--accent-hi)}
   <button id="redoBtn" class="icon" aria-label="Rétablir" title="Rétablir (Ctrl+Maj+Z ou ⌘⇧Z)" disabled></button>
   <button id="importBtn">Importer des clips</button>
   <button id="exportBtn" class="primary">Exporter en MP4</button>
-  <input id="file" type="file" accept="video/*,image/*" multiple hidden>
+  <input id="file" type="file" accept="video/*,image/*,audio/*" multiple hidden>
+  <input id="soundFile" type="file" accept="audio/*,.m4a" multiple hidden>
 </header>
 <main>
   <section class="side" id="left">
@@ -155,6 +163,7 @@ progress{width:100%;accent-color:var(--accent-hi)}
   <section class="side" id="right">
     <div class="tabs" id="tabs" role="tablist" aria-label="Réglages du montage">
       <button class="tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true" data-panel="general">Général</button>
+      <button class="tab" role="tab" id="tab-son" aria-controls="panel-son" aria-selected="false" tabindex="-1" data-panel="son">Son <span class="count" id="countSons"></span></button>
       <button class="tab" role="tab" id="tab-effets" aria-controls="panel-effets" aria-selected="false" tabindex="-1" data-panel="effets">Effets <span class="count" id="countEffets"></span></button>
       <button class="tab" role="tab" id="tab-soustitres" aria-controls="panel-soustitres" aria-selected="false" tabindex="-1" data-panel="soustitres">Sous-titres <span class="count" id="countCaptions"></span></button>
     </div>
@@ -164,6 +173,12 @@ progress{width:100%;accent-color:var(--accent-hi)}
     <h2 style="margin-top:12px">Titres</h2>
     <button id="addTitle">Ajouter un titre ici</button>
     <div id="titleList" class="side" style="padding:0;overflow:visible"></div>
+    </div>
+    <div class="panel" id="panel-son" role="tabpanel" aria-labelledby="tab-son" hidden>
+    <button id="addSound">Ajouter une voix ou un son</button>
+    <p class="muted">Enregistrez votre voix avec le dictaphone du téléphone, puis ajoutez le fichier ici.</p>
+    <div id="videoVolume" class="card"></div>
+    <div id="soundList" class="side" style="padding:0;overflow:visible"></div>
     </div>
     <div class="panel" id="panel-effets" role="tabpanel" aria-labelledby="tab-effets" hidden>
     <p class="muted">Placez la lecture au bon moment, puis touchez un effet.</p>
@@ -239,13 +254,17 @@ progress{width:100%;accent-color:var(--accent-hi)}
   <div class="tbar">
     <button id="playBtn" class="icon" aria-label="Lire" title="Lire (barre d'espace)"></button>
     <span id="time"></span>
+    <button id="splitBtn" class="tool" title="Diviser à la tête de lecture (touche S)"></button>
+    <button id="deleteBtn" class="tool" title="Supprimer la sélection (touche Suppr)"></button>
+    <button id="voiceBtn" class="tool" title="Ajouter une voix ou un son"></button>
+    <span id="toolNote" role="status"></span>
     <span class="grow"></span>
-    <button id="splitBtn" class="small icon" title="Couper le plan à la tête de lecture (touche S)"></button>
     <label class="muted"><input type="checkbox" id="safe" checked> Zone lisible sur les réseaux</label>
   </div>
   <div id="frise" role="slider" tabindex="0" aria-label="Position de lecture" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0" title="Cliquez ou glissez pour vous placer. Flèches : 0,1 s ; avec Maj : 1 s.">
     <div id="ruler"></div>
     <div id="track"></div>
+    <div class="lane" data-panel="son"><span class="lname">Voix</span><div id="soundTrack"></div></div>
     <div class="lane" data-panel="general"><span class="lname">Titres</span><div id="titleTrack"></div></div>
     <div class="lane" data-panel="soustitres"><span class="lname">Sous-titres</span><div id="captionTrack"></div></div>
     <div class="lane" data-panel="effets"><span class="lname">Effets</span><div id="effectTrack"></div></div>

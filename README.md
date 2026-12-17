@@ -2,8 +2,9 @@
 
 Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé pour des commerçants qui veulent monter leurs Reels, Shorts et TikTok sans logiciel.
 
-- Importez des vidéos et des photos, **coupez-les** à la tête de lecture, retirez des passages, remettez les plans dans l'ordre. Le panneau de droite a trois onglets : **Général** (plan sélectionné, titres), **Effets** et **Sous-titres**, chacun avec un compteur de ce qui est déjà posé.
+- Importez des vidéos et des photos, **divisez-les** à la tête de lecture, retirez des passages, remettez les plans dans l'ordre. Le panneau de droite a quatre onglets : **Général** (plan sélectionné, titres), **Son**, **Effets** et **Sous-titres**, chacun avec un compteur de ce qui est déjà posé.
 - Ajoutez des titres et **66 effets**, choisis dans un carrousel d'aperçus animés : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, widgets en verre, tier list, et des effets pensés pour les commerçants (promo, menu du jour, horaires, avis, carte de fidélité…).
+- Ajoutez une **voix** (ou un son) et réglez son volume, ainsi que celui du son d'origine des vidéos.
 - Ajoutez des **sous-titres** : écrits à la main, répartis depuis un texte collé, ou (en option) reconnus automatiquement par Whisper dans le navigateur, puis corrigés ligne par ligne.
 - Exportez un **MP4 H.264 en 1080×1920, 30 images/s, avec le son** (3 minutes maximum).
 - Les fichiers restent sur l'appareil : rien n'est envoyé sur un serveur.
@@ -31,23 +32,34 @@ Sans le skill installé, le même prompt sert aussi à mettre à jour : Claude r
 
 ## La frise
 
-Sous l'écran, une frise comme dans un logiciel de montage : une **règle des temps** qui s'adapte à la durée, la **pellicule** de chaque plan (des images de la vidéo, à la suite), et trois pistes nommées, **Titres**, **Sous-titres** et **Effets**, où chaque ajout est une barre placée à son instant. Cliquez ou glissez n'importe où pour placer la tête de lecture ; un clic sur une barre ouvre l'onglet où on la règle.
+Sous l'écran, une frise comme dans un logiciel de montage : une **règle des temps** qui s'adapte à la durée, la **pellicule** de chaque plan (des images de la vidéo, à la suite), et quatre pistes nommées, **Voix**, **Titres**, **Sous-titres** et **Effets**, où chaque ajout est une barre placée à son instant. Cliquez ou glissez n'importe où pour placer la tête de lecture ; un clic sur une barre ouvre l'onglet où on la règle.
 
 | Touche | Effet |
 |---|---|
 | Espace | Lire, pause |
 | ← → | Tête de lecture de 0,1 s (Maj : 1 s) |
-| S | Couper le plan à la tête de lecture |
-| Suppr | Retirer le plan sélectionné |
+| S | Diviser à la tête de lecture (le plan, ou la voix sélectionnée) |
+| Suppr | Supprimer la voix sélectionnée, sinon le plan sélectionné |
 | Ctrl+Z, Ctrl+Maj+Z | Annuler, rétablir |
 
-## Couper et retirer des passages
+## Diviser et retirer des passages
 
-1. Placez la tête de lecture (clic sur la frise du bas) là où le passage commence, puis **Couper ici** (ou touche **S**). Le plan devient deux plans. Rien ne bouge sur la ligne de temps.
+1. Placez la tête de lecture (clic sur la frise du bas) là où le passage commence, puis **Diviser** (ou touche **S**). Le plan devient deux plans. Rien ne bouge sur la ligne de temps.
 2. Faites de même à la fin du passage à retirer.
-3. Cliquez sur le morceau du milieu dans la frise et retirez-le (corbeille, ou touche **Suppr**).
+3. Cliquez sur le morceau du milieu dans la frise puis **Supprimer** (ou touche **Suppr**).
 
 Le reste se referme tout seul, et les titres, sous-titres et effets suivent le contenu : ceux qui tombaient dans le passage disparaissent, ceux d'après avancent, ceux qui le chevauchent sont raccourcis. Un seul **Annuler** (Ctrl+Z) remet le morceau et tout ce qui allait avec. Les morceaux lisent le même fichier, sans copie. Un morceau ne peut pas faire moins de 0,2 s.
+
+## Voix et son
+
+Enregistrez votre voix avec le dictaphone du téléphone (ou tout autre logiciel), puis ajoutez le fichier : bouton **Voix** sous l'écran, onglet **Son**, ou glisser-déposer. MP3, M4A, WAV et les formats audio courants sont acceptés.
+
+- La voix se pose à la tête de lecture ; glissez sa barre sur la piste **Voix** pour la déplacer.
+- Cliquez sur sa barre pour la sélectionner : **Diviser** et **Supprimer** agissent alors sur elle. Un clic sur la pellicule revient aux plans.
+- Volume de chaque voix de 0 à 200 % (au-delà de 100 %, le son peut saturer). **Son des vidéos**, de 0 à 100 %, baisse ou coupe le son d'origine sous la voix.
+- La voix ne rallonge pas la vidéo : ce qui dépasse la fin est coupé. Elle n'est pas raccourcie quand vous retirez un passage.
+
+La voix de Claude ne peut pas être mise dans la vidéo : un artefact peut faire lire un texte à voix haute, mais ne reçoit jamais le son.
 
 ## Les 66 effets
 
@@ -202,6 +214,7 @@ Claude lit le skill, vérifie sa licence, vous dit quels effets passent tels que
 | `skills/studio-effets/` | Skill Claude qui écrit, teste et publie des packs |
 | `src/montageRender.ts` | Composition d'une image : détourage, caméra, effets, titres |
 | `src/montageExport.ts` | Export MP4 avec Mediabunny (image et son) |
+| `src/sounds.ts` | Voix ajoutées : chargement et écoute dans l'aperçu |
 | `src/modelData.ts` | Modèle de détourage embarqué (base64) |
 | `public/` | Page HTML, polices, licences : copiés tels quels dans `dist/` |
 | `scripts/` | Construction (`build.mjs`), publication d'une version (`release.mjs`), téléchargement et emballage du modèle (`fetch-whisper.mjs`, `pack-whisper.mjs`), serveur de test (`serve.py`) |
