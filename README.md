@@ -140,7 +140,7 @@ Pour passer ensuite de cette version simple aux 46 effets, utilisez le prompt d'
 
 ```bash
 npm run release
-gh release create v1.3.0 release/* --title "Studio vidéo vertical 1.3.0" --notes "…"
+gh release create v1.4.0 release/* --title "Studio vidéo vertical 1.4.0" --notes "…"
 ```
 
 Le numéro de version est celui de `package.json` ; la version la plus récente publiée (`releases/latest`) est celle que les installations téléchargent.
