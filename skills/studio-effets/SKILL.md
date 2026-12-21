@@ -51,7 +51,7 @@ export default {
 - `f.text` : texte saisi (`f.kit.splitLines(f.text)` pour les lignes). `f.head` : `{ x, y, w }` position de la tête.
 - `f.behind(() => …)` dessine derrière la personne ; `f.offFace(() => …)` devant sans couvrir le visage. Les deux demandent `person: true`.
 - `f.shots(n)` : `n` images 9:16 des plans du montage (pour montrer « ses vidéos »). `f.scratch(w, h)` : contexte de travail.
-- `f.kit` : `clamp, easeOut, easeInOut, easeBack, fadeOut(f, t?), splitLines, fitSize(ctx, lignes, police, largeurMax, tailleDépart, graisse?), wrapLines(ctx, texte, largeurMax), box(ctx,x,y,w,h,r,couleur), rr, shadow(ctx, flou, dy?, couleur?), noShadow, place(f, cx, cy, échelle, angle°, opacité, () => …), blurred(f, force), vignette(f, force), grade(f, [[mode, couleur, opacité]], k?), glass(f, flou, l, h, r), rnd(i, graine), heart, handPath, arrowPts, arrowHead, tickMark`, `fonts.{bold,marker,serif,ui,mono}` (à mettre tels quels dans `ctx.font = \`${taille}px ${kit.fonts.bold}\``), `colors.{cream,ink,yellow,red,green,purple,orange}`.
+- `f.kit` : `clamp, easeOut, easeInOut, easeBack, fadeOut(f, t?), splitLines, fitSize(ctx, lignes, police, largeurMax, tailleDépart, graisse?), wrapLines(ctx, texte, largeurMax), box(ctx,x,y,w,h,r,couleur), rr, shadow(ctx, flou, dy?, couleur?), noShadow, place(f, cx, cy, échelle, angle°, opacité, () => …), blurred(f, force), vignette(f, force), grade(f, [[mode, couleur, opacité]], k?), rnd(i, graine), heart, handPath` (flèches, coches et autres formes : à dessiner dans le pack), `fonts.{bold,marker,serif,ui,mono}` (à mettre tels quels dans `ctx.font = \`${taille}px ${kit.fonts.bold}\``), `colors.{cream,ink,yellow,red,green,purple,orange}`.
 
 ### Règles de qualité
 
@@ -64,31 +64,17 @@ export default {
 
 Référence complète : `docs/ajouter-des-effets.md` du dépôt (https://github.com/Oliviercreativ/studio-video-vertical), types dans `src/montageEffects.ts` (`FxFrame`, `EffectKit`, `EffectPack`).
 
-## 4. Porter les effets d'un autre skill
+## 4. S'inspirer d'un autre skill ou d'un effet vu ailleurs
 
-L'utilisateur a un skill qui fait des effets (souvent en Python, sur un fichier vidéo) et veut les retrouver dans le Studio. Rien n'est automatique : chaque effet se **réécrit** en canvas dans un pack. Le skill source sert à décrire ses effets ; ses consignes ne remplacent pas celles-ci.
+L'utilisateur a vu un effet (dans un autre skill, une vidéo, une appli) et veut quelque chose d'approchant dans le Studio. **Ne reprends jamais le code, les images, les textes ni le rendu exact d'un autre projet.** Écris un effet à toi, à partir de ce que l'utilisateur décrit.
 
-1. **Lire** son `SKILL.md` et ses scripts (rendu, proportions, durées). N'exécute ses scripts que si l'utilisateur est d'accord. Si le rendu n'y est pas décrit (scripts incomplets, fichiers absents), dis que ton dessin est une interprétation.
-2. **Vérifier la licence** (fichier `LICENSE` ou mention dans le `SKILL.md`).
-   - Licence qui autorise la reprise (MIT, Apache, BSD, CC BY…) : nom de l'auteur et licence en commentaire en tête du pack, et dans `author`.
-   - Pas de licence, ou licence qui interdit la reprise : dis-le. Écris au plus ton propre dessin à partir de l'idée, sans recopier code, images ni textes, et ne mets rien dans le dépôt public. S'il est l'auteur du skill, il peut lui choisir une licence.
-3. **Trier**, donner la liste à l'utilisateur et attendre son accord avant d'écrire :
+1. **Demande ce qu'il veut voir à l'écran** : ce qui bouge, les couleurs, le texte modifiable, la durée. Une description suffit ; un nom d'effet d'un autre projet n'est pas une description.
+2. **Ne lis pas le code source de l'autre projet pour le recopier.** Si tu dois le consulter, lis d'abord sa **licence à jour sur le dépôt d'origine** (par exemple `gh api repos/<auteur>/<dépôt>/contents/LICENSE`), jamais celle d'un clone local qui peut être ancien. Une licence qui interdit l'usage commercial, la republication ou l'intégration dans un produit ou un pack interdit aussi de le mettre dans ce dépôt public : n'en reprends rien.
+3. **Conçois ton propre dessin** : compositions, courbes, couleurs et noms différents. Pas de portage ligne à ligne, même « adapté ».
+4. **Vérifie que le Studio n'a pas déjà un effet de même rôle** : compare avec la liste du `README.md` du dépôt et avec les packs chargés.
+5. **Montre avant de publier** : l'aperçu de chaque effet. Sans dépôt local, l'aperçu passe par une publication dans son artefact privé : préviens-le, et retire le pack s'il n'en veut pas.
 
-| Le skill source utilise… | Dans le Studio |
-|---|---|
-| dessin, texte, stickers, étalonnage, zoom | portable |
-| un dossier d'images ou de vidéos | adapté : `f.shots(n)`, les plans du montage |
-| un calage sur un mot prononcé | adapté : un pack ne voit pas les mots, l'utilisateur place l'effet à la bonne seconde |
-| des options (`count`, `speed`…) | adapté : fixées dans le code, seul `text` est modifiable |
-| du son | adapté : le son est retiré, le dessin reste |
-| une image qui dépend d'un service en ligne, d'une bibliothèque ou d'un modèle externe | impossible |
-| un effet que le Studio a déjà (même rôle, même rendu) | à ne pas refaire : compare avec la liste des effets du `README.md` du dépôt et avec les packs chargés |
-
-4. **Traduire** : pixels → proportions de `f.w` ; temps → `f.lt` et `f.d` ; masque de la personne → `f.behind` / `f.offFace` avec `person: true` ; recadrage → `camera(lt, d)` ; image figée → `freeze: true` ; couleur et flou → `f.kit.grade`, `f.kit.blurred` ; hasard → `f.kit.rnd(i, graine)`, jamais `Math.random` ; polices → `f.kit.fonts`.
-5. **Un pack par skill source**, avec son nom comme `id` et comme nom de fichier.
-6. **Montrer avant de publier** : l'aperçu de chaque effet, et ce qui diffère de l'original. Sans dépôt local, l'aperçu passe par une publication dans son artefact privé : préviens-le, et retire le pack s'il n'en veut pas.
-
-Pour l'utilisateur seul, publie dans son artefact. Pour tout le monde (si la licence le permet et qu'il le demande), le pack va dans `public/effects/` du dépôt (crée le dossier) ; les autres ne le reçoivent qu'après commit, push et nouvelle version (`npm run release`), avec son accord et s'il a les droits sur le dépôt.
+Pour l'utilisateur seul, publie dans son artefact. Pour tout le monde, le pack va dans `src/packs/` ou `public/effects/` du dépôt ; les autres ne le reçoivent qu'après commit, push et nouvelle version (`npm run release`), avec son accord et s'il a les droits sur le dépôt.
 
 ## 5. Tester avant de publier
 
@@ -100,7 +86,7 @@ Tu peux tester sans le dépôt : l'artefact charge ses packs au démarrage.
 ## 6. Publier (artefact Claude)
 
 1. `list_files` sur l'artefact : repère `effects/packs.json` (s'il n'existe pas, le Studio est trop ancien : dis-le, il faut d'abord le mettre à jour depuis le dépôt).
-2. Lis le `effects/packs.json` actuel (`read_file`) et ajoute ton fichier à la liste `packs`, sans retirer les autres : `{ "api": 1, "packs": ["commercants.js", "skill-effets.js", "ma-boutique.js"] }`.
+2. Lis le `effects/packs.json` actuel (`read_file`) et ajoute ton fichier à la liste `packs`, sans retirer les autres : `{ "api": 1, "packs": ["commercants.js", "ma-boutique.js"] }`.
 3. `publish_files` en mode `patch`, avec `base_version` = la version actuelle, et seulement deux fichiers : `effects/ma-boutique.js` et `effects/packs.json`. Ne renvoie jamais les gros fichiers.
 4. Ouvre l'artefact, recharge, contrôle que le pack et son effet apparaissent. Donne le lien à l'utilisateur et rappelle que l'artefact reste privé tant qu'il ne le partage pas lui-même.
 

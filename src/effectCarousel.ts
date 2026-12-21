@@ -233,7 +233,9 @@ export function createCarousel(o: CarouselOptions): Carousel {
   }
 
   function buildTabs(): void {
-    const groups = [{ id: ALL, label: 'Tous' }, ...EFFECT_GROUPS]
+    // Un groupe sans effet (par exemple un groupe du Studio que aucun pack n'utilise) n'a pas d'onglet.
+    const used = new Set(Object.values(EFFECTS).map((d) => d.group))
+    const groups = [{ id: ALL, label: 'Tous' }, ...EFFECT_GROUPS.filter((g) => used.has(g.id))]
     if (!groups.some((g) => g.id === group)) group = ALL
     o.tabs.replaceChildren(
       ...groups.map((g) =>

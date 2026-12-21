@@ -85,9 +85,8 @@ Règles à respecter :
 | `blurred(f, force)` | l'image en cours, floutée (0 à 1) |
 | `vignette(f, force)` | assombrit les bords |
 | `grade(f, [[mode, couleur, opacité], …], k?)` | étalonnage par modes de fusion |
-| `glass(f, flou, l, h, rayon, sombre?)` | panneau de verre centré sur l'origine (avec `place`) |
 | `rnd(i, graine)` | nombre « aléatoire » stable entre 0 et 1 |
-| `heart`, `handPath`, `arrowPts`, `arrowHead`, `tickMark` | petits tracés (cœur, trait de feutre, flèche, coche) |
+| `heart`, `handPath` | petits tracés (cœur, trait de feutre) ; flèches, coches et autres formes se dessinent dans le pack |
 | `fonts.bold / marker / serif / ui / mono` | polices du Studio, à mettre telles quelles dans `ctx.font` |
 | `colors.cream / ink / yellow / red / green / purple / orange` | couleurs des effets |
 

@@ -3,7 +3,7 @@
   "version": "1.3.0",
   "private": true,
   "type": "module",
-  "description": "Studio de montage vidéo vertical 9:16 dans le navigateur : 66 effets, carrousel d'aperçus, packs d'effets extensibles, détourage de la personne, export MP4",
+  "description": "Studio de montage vidéo vertical 9:16 dans le navigateur : 46 effets, carrousel d'aperçus, packs d'effets extensibles, détourage de la personne, export MP4",
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc --noEmit -p .",

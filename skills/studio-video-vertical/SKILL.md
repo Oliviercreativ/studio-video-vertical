@@ -5,7 +5,7 @@ description: Installe, met à jour ou répare le « Studio vidéo vertical » (m
 
 # Studio vidéo vertical : installer et mettre à jour
 
-Tu installes pour l'utilisateur son propre **Studio vidéo vertical** : un artefact Claude privé qui lui permet de monter des vidéos 9:16 (Reels, Shorts, TikTok), avec 66 effets, des sous-titres et l'export MP4. Les vidéos restent sur son appareil.
+Tu installes pour l'utilisateur son propre **Studio vidéo vertical** : un artefact Claude privé qui lui permet de monter des vidéos 9:16 (Reels, Shorts, TikTok), avec 46 effets, des sous-titres et l'export MP4. Les vidéos restent sur son appareil.
 
 L'utilisateur n'est en général pas technique : réponds en français, simplement, fais le travail à sa place et ne lui demande jamais de taper une commande. Dépôt : `Oliviercreativ/studio-video-vertical` (licence MIT).
 
@@ -57,7 +57,7 @@ Si une vérification échoue, arrête-toi, dis-le simplement à l'utilisateur et
 
 **e. Déclarer les capacités.** Un artefact neuf se publie d'abord, puis se déclare : `read_declaration` (pour la `version`), puis `declare_capabilities` avec `{"downloads": {}, "sample": {}}`. `downloads` sert à télécharger le MP4, `sample` au bouton « Corriger avec Claude » des sous-titres.
 
-**f. Annoncer.** Donne le lien de l'artefact (`url` rendu par `publish_files`), et dis en trois lignes : il s'ouvre dans Claude ; il est privé ; les vidéos ne quittent pas l'appareil. Cite les repères utiles : onglets **Général**, **Son**, **Effets** (carrousel de 66 effets) et **Sous-titres** ; « Diviser » et « Voix » au-dessus de la frise ; « Exporter en MP4 » en haut à droite. Si les sous-titres automatiques sont installés, prévenir que la première écoute est plus longue (chargement du modèle). Propose ensuite d'installer ce skill durablement (section 4).
+**f. Annoncer.** Donne le lien de l'artefact (`url` rendu par `publish_files`), et dis en trois lignes : il s'ouvre dans Claude ; il est privé ; les vidéos ne quittent pas l'appareil. Cite les repères utiles : onglets **Général**, **Son**, **Effets** (carrousel de 46 effets) et **Sous-titres** ; « Diviser » et « Voix » au-dessus de la frise ; « Exporter en MP4 » en haut à droite. Si les sous-titres automatiques sont installés, prévenir que la première écoute est plus longue (chargement du modèle). Propose ensuite d'installer ce skill durablement (section 4).
 
 ## 2. Mettre à jour (ou ajouter / retirer les sous-titres)
 

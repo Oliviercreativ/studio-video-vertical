@@ -3,7 +3,7 @@
 Un petit banc de montage **vidéo 9:16** qui tourne dans le navigateur, pensé pour des commerçants qui veulent monter leurs Reels, Shorts et TikTok sans logiciel.
 
 - Importez des vidéos et des photos, **divisez-les** à la tête de lecture, retirez des passages, remettez les plans dans l'ordre. Le panneau de droite a quatre onglets : **Général** (plan sélectionné, titres), **Son**, **Effets** et **Sous-titres**, chacun avec un compteur de ce qui est déjà posé.
-- Ajoutez des titres et **66 effets**, choisis dans un carrousel d'aperçus animés : mot géant derrière vous, enseigne LED, ticket de caisse, avant/après, messages reçus, widgets en verre, tier list, et des effets pensés pour les commerçants (promo, menu du jour, horaires, avis, carte de fidélité…).
+- Ajoutez des titres et **46 effets**, choisis dans un carrousel d'aperçus animés : vieux film, cassette VHS, glitch, neige, bulles de savon, rideau de théâtre, texte néon, machine à écrire, compteur, polaroïd, et des effets pensés pour les commerçants (promo, menu du jour, horaires, avis, carte de fidélité…).
 - Ajoutez une **voix** (ou un son) et réglez son volume, ainsi que celui du son d'origine des vidéos.
 - Ajoutez des **sous-titres** : écrits à la main, répartis depuis un texte collé, ou (en option) reconnus automatiquement par Whisper dans le navigateur, puis corrigés ligne par ligne.
 - Exportez un **MP4 H.264 en 1080×1920, 30 images/s, avec le son** (3 minutes maximum).
@@ -61,28 +61,22 @@ Enregistrez votre voix avec le dictaphone du téléphone (ou tout autre logiciel
 
 La voix de Claude ne peut pas être mise dans la vidéo : un artefact peut faire lire un texte à voix haute, mais ne reçoit jamais le son.
 
-## Les 66 effets
+## Les 46 effets
 
-L'onglet **Effets** est un **carrousel** : chaque carte montre l'effet sur l'image où se trouve la tête de lecture, il s'anime au survol, et un toucher l'ajoute au plan. Des onglets et une recherche aident à s'y retrouver. Les effets sont répartis en trois lots :
+L'onglet **Effets** est un **carrousel** : chaque carte montre l'effet sur l'image où se trouve la tête de lecture, il s'anime au survol, et un toucher l'ajoute au plan. Des onglets et une recherche aident à s'y retrouver. Les effets sont répartis en quatre **packs**, tous écrits pour ce projet :
 
-| Lot | Effets | Où ça vit |
+| Pack | Groupes et effets | Fichier |
 |---|---|---|
-| **Les 40 du Studio** | voir le tableau ci-dessous | `src/montageEffects.ts`, toujours présents |
-| **Pack « Effets du skill »** (14) | Pile de vidéos, Vidéos en orbite, Carrousel 3D, Éventail de vidéos, Téléphones en éventail, Désinstallation, Cadre de reel, Mur de profil, Dans la grille, Écran partagé, Pastilles cochées, Terrier du lapin, Points lumineux, Silences coupés | `src/packs/skill-effets.ts` |
-| **Pack « Commerçants »** (12) | Promo, Nouveau !, Ouvert, Étiquette prix, Menu du jour, Horaires, Avis clients, Adresse, Bientôt ouvert, Offre limitée, Carte fidélité, Coup de cœur | `src/packs/commercants.ts` |
+| **Ambiances** (11) | *Ambiances* : Vieux film, Cassette VHS, Glitch, Fuite de lumière, Heure dorée, Format cinéma, Pixellisation, Ondulation, Miroir. *Mouvement de caméra* : Battement, Tremblement | `src/packs/ambiances.ts` |
+| **Décors** (11) | *Météo et saisons* : Neige, Bulles de savon, Cœurs qui montent, Feuilles d'automne, Pluie fine. *Lumières* : Lucioles, Étoiles filantes, Contour arc-en-ciel, Cadre néon. *Cadres* : Rideau de théâtre, Polaroïd | `src/packs/decors.ts` |
+| **Textes animés** (12) | *Titres animés* : Bandeau défilant, Texte en vague, Lettres qui tombent, Texte néon, Machine à écrire, Titre de film. *Chiffres et barres* : Barre de progression, Compteur, Jauge ronde. *Bulles et autocollants* : Bulle de BD, Autocollant, Appel à l'action | `src/packs/textes-animes.ts` |
+| **Commerçants** (12) | *Promos et offres* : Promo, Nouveau !, Étiquette prix, Offre limitée, Carte fidélité. *Infos pratiques* : Ouvert, Menu du jour, Horaires, Adresse, Bientôt ouvert. *Confiance* : Avis clients, Coup de cœur | `src/packs/commercants.ts` |
 
-Les 40 effets du Studio :
+Le texte des effets (« Bonjour », « 250 clients heureux », « Lien en bio »…) se change dans le panneau de l'effet. Les effets de caméra (Battement, Tremblement) ne dessinent rien : ils pilotent le cadrage.
 
-| Groupe | Effets |
-|---|---|
-| Caméra et couleurs | Coup de zoom, Travelling lent, Cadre sur le visage, Ambiance cinéma, Noir et blanc, Lumière chaude, Couleurs vives, Avant / après, Zoom sur les chiffres |
-| Derrière toi | Mot géant, Mot barré, Projecteur, Compte à rebours, Liste à cocher, Collage rouge, Enseigne LED, Interrupteurs, Mot au crayon, Sélection agrandie, Ticket de caisse, Pluie de touches, Vignettes en arc, Fond lavande, Pages de journal |
-| Textes | Titre choc, Ruban adhésif, Tampon, Salle de montage, Une de magazine, Gribouillis feutre, Tâches en cours, Pause et flèche, Bandeau titre, Tier list |
-| Réseaux sociaux | Commentaire, Bouton Suivre, Messages reçus, Mur de titres, Widgets en verre, Courbe en verre |
+Un pack peut aussi, si son auteur le demande, passer un texte **derrière** la personne (détourage MediaPipe, dans le navigateur) ou se servir des **plans du montage** comme vignettes (`f.shots`). Aucun des 46 effets livrés n'en a besoin pour l'instant. Le moteur et ses aides de dessin (`src/montageEffects.ts`) ne contiennent plus d'effet : tout vit dans les packs.
 
-Les effets « derrière toi » découpent la personne avec un modèle de détourage (MediaPipe, dans le navigateur) pour passer le texte **derrière** elle. Les effets du groupe « Tes vidéos » (pile, orbite, carrousel, éventail, téléphones, mur de profil, grille, écran partagé, pastilles) se servent des **plans de votre montage** comme vignettes : avec un seul plan, ils le répètent.
-
-Les effets du skill sont des **portages en canvas** des 51 effets du skill [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) (37 intégrés au Studio, les 14 autres dans le pack ; les quatre ambiances de couleur comptent pour un seul). Ils ressemblent aux originaux sans être identiques : durées choisies ici, options du skill (`count`, `speed`, `images`…) non exposées, textes en français. Les effets de commerçants sont écrits pour ce projet.
+Aucun effet ne reprend le code, le rendu ni les noms d'un autre projet d'effets. Pour en ajouter, voir plus bas.
 
 ### Les packs : ajouter, corriger, mettre à jour
 
@@ -138,7 +132,7 @@ Tout reste dans le navigateur, sans envoi de fichier.
 Commence simple, montre-moi le résultat, puis on ajoute les effets un par un.
 ```
 
-Pour passer ensuite de cette version simple aux 66 effets, utilisez le prompt d'installation du début de cette page.
+Pour passer ensuite de cette version simple aux 46 effets, utilisez le prompt d'installation du début de cette page.
 
 ## Publier une version (pour le mainteneur)
 
@@ -183,17 +177,11 @@ Les effets se rangent dans des **packs** : un fichier JavaScript chargé au dém
 
 Pour le faire écrire par Claude, installez le skill [`studio-effets`](skills/studio-effets/SKILL.md) (copiez le dossier dans `~/.claude/skills/`) : il connaît le contrat, teste l'effet et ne publie que les deux fichiers nécessaires.
 
-Pour un effet livré avec le Studio lui-même (les 40 du tableau « Les 40 effets du Studio »), tout est dans `src/montageEffects.ts` : ajoutez l'identifiant à `BuiltinEffectId`, écrivez une fonction `drawMonEffet(f: FxFrame)` et une entrée dans `CORE`.
+Pour livrer un effet avec le Studio, ajoutez-le à un pack de `src/packs/` (ou créez-en un : copiez `_exemple.ts` sous un autre nom). Le moteur lui-même (`src/montageEffects.ts`) ne contient plus d'effet.
 
-### Porter les effets d'un autre skill
+### S'inspirer d'un effet vu ailleurs
 
-Installer un nouveau skill d'effets n'ajoute rien au Studio : un skill comme [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) travaille sur un fichier vidéo avec Python, alors que le Studio dessine dans le navigateur. Chaque effet doit être réécrit dans un pack. Avec le skill `studio-effets` installé, demandez à Claude :
-
-```text
-Porte les effets du skill <nom> dans mon Studio vidéo vertical. Montre-moi la liste des effets avant d'écrire.
-```
-
-Claude lit le skill, vérifie sa licence, vous dit quels effets passent tels quels, lesquels sont adaptés et lesquels sont impossibles, puis écrit un pack et publie deux petits fichiers. Les sons sont retirés, ce qui dépend d'un service en ligne n'est pas porté, et le rendu est proche de l'original, pas identique. Pour que d'autres reçoivent ces effets, il faut une licence qui l'autorise, puis une nouvelle version du dépôt.
+Vous avez vu un effet dans un autre skill, une vidéo ou une appli et vous en voulez un équivalent ? Décrivez à Claude, avec le skill `studio-effets` installé, ce que vous voulez voir à l'écran (ce qui bouge, les couleurs, le texte, la durée). Il écrit un effet **à lui**, sans reprendre le code, les images, les textes ni le rendu de l'autre projet. Avant de s'appuyer sur un autre dépôt, il lit sa **licence à jour sur le dépôt d'origine** : une licence qui interdit l'usage commercial ou la republication interdit aussi de l'intégrer ici, même « adapté ».
 
 ## Structure
 
@@ -206,10 +194,10 @@ Claude lit le skill, vérifie sa licence, vous dit quels effets passent tels que
 | `src/captionFix.ts` | « Corriger avec Claude » : demande et lecture de la réponse, avec garde-fous, sans dépendance au navigateur |
 | `src/transcribe.ts` | Côté page : lance l'écoute dans un Worker, avec repli dans la page |
 | `src/whisperCore.ts`, `src/whisperWorker.ts` | Whisper « base » (Transformers.js) et son Worker : option `--sous-titres` |
-| `src/montageEffects.ts` | Les 40 effets du Studio, le registre des packs, la boîte à outils `f.kit` |
+| `src/montageEffects.ts` | Le moteur des effets : types, registre des packs, boîte à outils `f.kit` (aucun effet n'y est livré) |
 | `src/effectCarousel.ts` | Carrousel d'aperçus : onglets, recherche, animation au survol |
 | `src/packs.ts` | Chargement des packs d'effets au démarrage (`effects/packs.json`) |
-| `src/packs/` | Packs d'effets compilés par le build : `skill-effets.ts`, `commercants.ts`, et `_exemple.ts` comme modèle (les fichiers dont le nom commence par `_` ne sont pas chargés) |
+| `src/packs/` | Packs d'effets compilés par le build : `ambiances.ts`, `decors.ts`, `textes-animes.ts`, `commercants.ts`, et `_exemple.ts` comme modèle (les fichiers dont le nom commence par `_` ne sont pas chargés) |
 | `skills/studio-video-vertical/` | Skill Claude qui installe et met à jour le Studio (`SKILL.md`, et `plan.py` pour vérifier une version et calculer les envois) |
 | `skills/studio-effets/` | Skill Claude qui écrit, teste et publie des packs |
 | `src/montageRender.ts` | Composition d'une image : détourage, caméra, effets, titres |
@@ -218,11 +206,10 @@ Claude lit le skill, vérifie sa licence, vous dit quels effets passent tels que
 | `src/modelData.ts` | Modèle de détourage embarqué (base64) |
 | `public/` | Page HTML, polices, licences : copiés tels quels dans `dist/` |
 | `scripts/` | Construction (`build.mjs`), publication d'une version (`release.mjs`), téléchargement et emballage du modèle (`fetch-whisper.mjs`, `pack-whisper.mjs`), serveur de test (`serve.py`) |
-| `docs/` | Guide pour ajouter des effets, guide d'installation du skill `effects` |
+| `docs/` | Guide pour ajouter des effets |
 
 ## Limites connues
 
-- « Pause et flèche » fige l'image au premier instant où elle est affichée : à l'export c'est exact, dans l'aperçu c'est approximatif si vous déplacez la tête de lecture.
 - Il n'y a pas de détecteur de visage : la tête est estimée à partir du haut de la silhouette, donc certains placements peuvent être légèrement décalés.
 - L'écoute (Whisper) ne parle que français, calcule sur un seul fil (pas d'isolation entre origines dans un artefact) et ne dit pas qui parle. Elle n'existe que dans un Studio construit avec `--sous-titres`.
 - Retirer un plan ou un morceau décale les titres, sous-titres et effets ; en revanche, les curseurs Début et Fin d'un plan ne les décalent pas.
@@ -235,7 +222,7 @@ Claude lit le skill, vérifie sa licence, vous dit quels effets passent tels que
 ## Crédits et licences
 
 - Ce code : licence MIT (`LICENSE`).
-- Effets : portages du skill [`effects`](https://github.com/Vibha-Ramprakash/claude-video-effects) de Vibha Ramprakash, licence MIT (37 effets dans `src/montageEffects.ts`, 14 dans `src/packs/skill-effets.ts`). La mention reste en tête de chacun de ces fichiers.
+- Effets : écrits pour ce projet (licence MIT, comme le code). Aucun code d'un autre projet d'effets n'y est repris.
 - [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) pour l'encodage MP4, utilisé tel quel comme dépendance.
 - Sous-titres automatiques (option) : [Whisper](https://github.com/openai/whisper) d'OpenAI (modèle « base », Apache 2.0 ; code MIT) dans sa version ONNX quantifiée [Xenova/whisper-base](https://huggingface.co/Xenova/whisper-base), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) et [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
 - [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) et son modèle Selfie Segmenter (Apache 2.0).

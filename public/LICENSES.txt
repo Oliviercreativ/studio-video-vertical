@@ -1,25 +1,7 @@
 Licences des éléments embarqués dans le Studio vidéo vertical
 
-1. Effets vidéo (src/montageEffects.ts dans app.js, et le pack effects/skill-effets.js)
-   Portage en canvas des effets du skill « effects »
-   (https://github.com/Vibha-Ramprakash/claude-video-effects).
-
-   MIT License — Copyright (c) 2026 Vibha Ramprakash
-
-   Permission is hereby granted, free of charge, to any person obtaining a copy of this software
-   and associated documentation files (the "Software"), to deal in the Software without
-   restriction, including without limitation the rights to use, copy, modify, merge, publish,
-   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
-   Software is furnished to do so, subject to the following conditions:
-
-   The above copyright notice and this permission notice shall be included in all copies or
-   substantial portions of the Software.
-
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
-   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+1. Effets vidéo (packs du dossier src/packs/, compilés dans effects/*.js)
+   Écrits pour ce projet, licence MIT comme le reste du code (fichier LICENSE).
 
 2. Mediabunny 1.66.4 (encodage et lecture MP4), licence MPL-2.0
    https://github.com/Vanilagy/mediabunny

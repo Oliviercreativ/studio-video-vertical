@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Studio vidéo vertical</title>
-<meta name="claude:search" content="Banc de montage vidéo 9:16 dans le navigateur. On importe des clips et des photos, on les divise, on ajoute une voix avec son volume, des titres et 66 effets choisis dans un carrousel (zoom, ambiance cinéma, mot géant derrière la personne, enseigne LED, ticket de caisse, avant/après, une de magazine, messages, tampon, widgets en verre, tier list, promo, menu du jour, horaires, avis, carte de fidélité), puis on exporte un MP4 pour Reels, Shorts ou TikTok. Les fichiers restent sur l'appareil.">
+<meta name="claude:search" content="Banc de montage vidéo 9:16 dans le navigateur. On importe des clips et des photos, on les divise, on ajoute une voix avec son volume, des titres et 46 effets choisis dans un carrousel (vieux film, cassette VHS, glitch, neige, bulles de savon, rideau de théâtre, texte néon, machine à écrire, compteur, polaroïd, promo, menu du jour, horaires, avis, carte de fidélité), puis on exporte un MP4 pour Reels, Shorts ou TikTok. Les fichiers restent sur l'appareil.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -213,28 +213,10 @@ progress{width:100%;accent-color:var(--accent-hi)}
     <div id="captionLook" class="row"></div>
     <div id="captionList" class="side" style="padding:0;overflow:visible"></div>
     </div>
-    <details class="credit"><summary>Crédits et licences</summary><p>Effets : sélection du skill « effects » de Vibha Ramprakash (licence MIT), réécrite pour le navigateur. Détourage : MediaPipe (Apache 2.0). Export : Mediabunny (MPL-2.0).</p><pre>Licences des éléments embarqués dans le Studio vidéo vertical
+    <details class="credit"><summary>Crédits et licences</summary><p>Effets : écrits pour ce projet (licence MIT). Détourage : MediaPipe (Apache 2.0). Export : Mediabunny (MPL-2.0).</p><pre>Licences des éléments embarqués dans le Studio vidéo vertical
 
-1. Effets vidéo (src/montageEffects.ts, dans app.js)
-   Portage en canvas d&#x27;une sélection du skill « effects »
-   (https://github.com/Vibha-Ramprakash/claude-video-effects).
-
-   MIT License — Copyright (c) 2026 Vibha Ramprakash
-
-   Permission is hereby granted, free of charge, to any person obtaining a copy of this software
-   and associated documentation files (the &quot;Software&quot;), to deal in the Software without
-   restriction, including without limitation the rights to use, copy, modify, merge, publish,
-   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
-   Software is furnished to do so, subject to the following conditions:
-
-   The above copyright notice and this permission notice shall be included in all copies or
-   substantial portions of the Software.
-
-   THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
-   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+1. Effets vidéo (packs du dossier src/packs/, effects/*.js)
+   Écrits pour ce projet, licence MIT comme le reste du code (fichier LICENSE).
 
 2. Mediabunny 1.66.4 (encodage et lecture MP4), licence MPL-2.0
    https://github.com/Vanilagy/mediabunny
